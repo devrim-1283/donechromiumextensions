@@ -28,7 +28,7 @@ export const clip = (text: string, max = MAX_TEXT) => (text.length > max ? `${te
 
 /** What the panel shows of one conversation. Sends only what changed. */
 export class View {
-  readonly state: ChatState = { running: false, asks: [], commands: [] };
+  readonly state: ChatState = { running: false, asks: [], commands: [], title: '', folder: '' };
   private items = new Map<string, ChatItem>();
   private changed = new Set<string>();
   private timer: NodeJS.Timeout | undefined;

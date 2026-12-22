@@ -167,7 +167,9 @@ class AcpConversation implements Conversation {
   ) {}
 
   async load(): Promise<void> {
-    this.seen = (await this.driver.find(this.id)).updatedAt ?? '';
+    const { title = '', updatedAt = '' } = await this.driver.find(this.id);
+    this.seen = updatedAt;
+    this.view.setState({ title, folder: folderName(this.cwd) });
     this.loading = new Map();
     [this.last, this.count] = [undefined, 0];
     try {

@@ -1,13 +1,27 @@
-import type { ChatAgent, ChatAsk, ChatCommand, ChatEvent, ChatInfo, ChatItem, ChatRef, ChatState } from '../shared/protocol.ts';
-import { chatAllowed } from './policy.ts';
+import type { Agent, ChatAgent, ChatAsk, ChatCommand, ChatEvent, ChatInfo, ChatItem, ChatRef, ChatState, TabUser } from '../shared/protocol.ts';
+import { chatAllowed, settings } from './policy.ts';
 
 export const PROGRAMS: Record<ChatAgent, string> = { claude: 'Claude Code', opencode: 'opencode', agy: 'Antigravity (agy)' };
+
+/** Programs by the name they give when they connect. */
+export const CLIENTS: Record<string, { name: string; chat?: ChatAgent }> = {
+  'claude-code': { name: PROGRAMS.claude, chat: 'claude' },
+  opencode: { name: PROGRAMS.opencode, chat: 'opencode' },
+  'antigravity-client': { name: PROGRAMS.agy, chat: 'agy' },
+  'codex-mcp-client': { name: 'Codex' },
+};
+export const readAgents = async (): Promise<Agent[]> => (await chrome.runtime.sendMessage('agents').catch(() => null)) ?? [];
+
+function chatOf(user: { client: string; run?: string } | null): ChatRef | undefined {
+  const agent = user ? CLIENTS[user.client]?.chat : undefined;
+  return agent && user?.run ? { agent, id: user.run } : undefined;
+}
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const msg = (key: string, value = '') => chrome.i18n.getMessage(key, value);
 const message = $<HTMLTextAreaElement>('message');
 const search = $<HTMLInputElement>('chat-search');
-const EMPTY: ChatState = { running: false, asks: [], commands: [] };
+const EMPTY: ChatState = { running: false, asks: [], commands: [], title: '', folder: '' };
 
 let port: chrome.runtime.Port | undefined;
 let shown: ChatRef | undefined;
@@ -40,12 +54,22 @@ function onEvent(event: ChatEvent): void {
 
 // Views -------------------------------------------------------------------
 
+type View = 'home' | 'settings-view' | 'all-view';
+let view: View = 'home';
+/** What the visible tab was last found to be used by. Only news changes what is shown. */
+let followed = '';
+/** Chosen by hand, so it stays although the visible tab belongs to nobody. */
+let picked = false;
+const drafts = new Map<string, string>();
+const keyOf = (ref: ChatRef | undefined) => (ref ? `${ref.agent}:${ref.id}` : '');
+
 export function startChat(): void {
-  $('show-browser').addEventListener('click', () => void showView('browser'));
-  $('show-chat').addEventListener('click', () => void showView('chat'));
-  $('chat-on').addEventListener('click', () => void allow(true));
-  $('chat-disable').addEventListener('click', () => void allow(false));
-  $('chat-back').addEventListener('click', () => void leave());
+  $('open-settings').addEventListener('click', () => void show('settings-view'));
+  for (const back of document.querySelectorAll('.to-home')) back.addEventListener('click', () => void show('home'));
+  $('all-back').addEventListener('click', () => void show('settings-view'));
+  $('open-all').addEventListener('click', () => void show('all-view'));
+  $('chat-on').addEventListener('click', () => void chrome.storage.local.set({ chat: true }));
+  $('chat-disable').addEventListener('click', () => void chrome.storage.local.set({ chat: false }));
   $('stop').addEventListener('click', () => shown && post({ t: 'chat', op: 'stop', ...shown }));
   $('composer').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -54,50 +78,99 @@ export function startChat(): void {
   message.addEventListener('keydown', onKey);
   message.addEventListener('input', renderCommands);
   search.addEventListener('input', renderList);
-  void showView('browser');
+  chrome.storage.onChanged.addListener((changes) => {
+    if (changes['chat'] || changes['enabled'] || changes['policy']) void renderHome(true);
+  });
+  chrome.tabs.onActivated.addListener(() => void follow());
+  setInterval(() => void follow(), 1000);
+  void show('home');
 }
 
-async function showView(view: 'browser' | 'chat'): Promise<void> {
-  for (const name of ['browser', 'chat']) {
-    $(`${name}-view`).hidden = name !== view;
-    $(`show-${name}`).ariaCurrent = String(name === view);
+function setView(next: View): void {
+  view = next;
+  for (const id of ['home', 'settings-view', 'all-view']) $(id).hidden = id !== next;
+}
+
+async function show(next: View): Promise<void> {
+  setView(next);
+  if (next === 'home') return renderHome(true);
+  if (next === 'all-view' && (await chatAllowed())) {
+    $('chat-note').textContent = msg('chat_loading');
+    post({ t: 'chat', op: 'list' });
+    search.focus();
   }
-  if (view === 'chat') await render();
-  else if (port) post({ t: 'chat', op: 'idle' });
 }
 
-async function allow(chat: boolean): Promise<void> {
-  await chrome.storage.local.set({ chat });
-  shown = undefined;
-  await render();
-}
-
-async function render(): Promise<void> {
+async function renderHome(again = false): Promise<void> {
   const allowed = await chatAllowed();
+  $('open-all').hidden = $('chat-disable').hidden = !allowed;
+  $('chat-is-off').hidden = allowed;
+  if (!allowed) setShown(undefined);
+  if (again) followed = '';
   $('chat-off').hidden = allowed;
-  $('chat-list').hidden = !allowed || Boolean(shown);
-  $('chat-one').hidden = !allowed || !shown;
-  if (!allowed) return;
-  if (shown) return post({ t: 'chat', op: 'open', agent: shown.agent, id: shown.id });
-  $('chat-note').textContent = msg('chat_loading');
-  post({ t: 'chat', op: 'list' });
+  if (allowed) await follow();
+  else $('chat-none').hidden = true;
 }
 
-export function openChat(ref: ChatRef): void {
-  shown = { agent: ref.agent, id: ref.id };
-  [state, failure] = [EMPTY, ''];
-  $('messages').replaceChildren();
-  renderHead();
+/** The conversation that works in the tab the user looks at. */
+async function visible(): Promise<{ ref: ChatRef | undefined; now: string }> {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const user = tab?.id === undefined ? null : ((await chrome.runtime.sendMessage({ userOf: tab.id }).catch(() => null)) as TabUser | null);
+  const ref = chatOf(user);
+  return { ref, now: `${tab?.id} ${keyOf(ref)}` };
+}
+
+async function follow(): Promise<void> {
+  if (view !== 'home' || !(await chatAllowed())) return;
+  const { ref, now } = await visible();
+  if (now !== followed) {
+    const moved = now.split(' ')[0] !== followed.split(' ')[0];
+    followed = now;
+    if (ref || moved) picked = false;
+    if (!picked) setShown(ref);
+  }
+  await renderNone();
+}
+
+/** Stays until the user goes to another tab. */
+export async function pickChat(ref: ChatRef): Promise<void> {
+  followed = (await visible()).now;
+  picked = true;
+  setView('home');
+  setShown({ agent: ref.agent, id: ref.id });
+  await renderNone();
+}
+
+function setShown(ref: ChatRef | undefined): void {
+  if (keyOf(ref) !== keyOf(shown)) {
+    drafts.set(keyOf(shown), message.value);
+    shown = ref;
+    [state, failure] = [EMPTY, ''];
+    message.value = drafts.get(keyOf(ref)) ?? '';
+    $('messages').replaceChildren();
+    if (ref) post({ t: 'chat', op: 'open', agent: ref.agent, id: ref.id });
+    else if (port) post({ t: 'chat', op: 'idle' });
+  }
+  $('chat-one').hidden = !ref;
   renderState();
-  void showView('chat');
 }
 
-async function leave(): Promise<void> {
-  shown = undefined;
-  post({ t: 'chat', op: 'idle' });
-  await render();
-  search.focus();
+/** Nobody works in this tab: says so, and offers the conversations that use other tabs. */
+async function renderNone(): Promise<void> {
+  $('chat-none').hidden = Boolean(shown);
+  if (shown) return;
+  const [{ enabled }, agents] = await Promise.all([settings(), readAgents()]);
+  const users = new Map(agents.flatMap((a) => (chatOf(a) ? [[keyOf(chatOf(a)), a] as const] : [])));
+  $('none-title').textContent = msg(enabled ? 'none_title' : 'off_title');
+  $('none-text').textContent = msg(enabled ? 'none_text' : 'none_off');
+  $('users-title').hidden = !users.size;
+  const rows = [...users.values()].map((a) => ({ ref: chatOf(a)!, name: CLIENTS[a.client]!.name, about: [a.folder, ...a.tabs.map((t) => t.title)].filter(Boolean).join(', ') }));
+  const news = JSON.stringify(rows);
+  if (news === shownUsers) return;
+  shownUsers = news;
+  $('users').replaceChildren(...rows.map((r) => row(r.name, r.about, () => void pickChat(r.ref))));
 }
+let shownUsers = '[]';
 
 // List --------------------------------------------------------------------
 
@@ -105,7 +178,6 @@ function onList(event: Extract<ChatEvent, { ev: 'list' }>): void {
   lists.set(event.agent, event.chats);
   errors.set(event.agent, event.error ? `${PROGRAMS[event.agent]}: ${event.error}` : '');
   renderList();
-  renderHead();
 }
 
 function renderList(): void {
@@ -118,12 +190,17 @@ function renderList(): void {
 }
 
 function chatRow(c: ChatInfo): HTMLLIElement {
-  const li = document.createElement('li');
+  const li = row(c.title || msg('chat_untitled'), describe(c), () => void pickChat(c));
   li.classList.toggle('busy', c.elsewhere === 'busy');
+  return li;
+}
+
+function row(title: string, about: string, act: () => void): HTMLLIElement {
+  const li = document.createElement('li');
   const button = document.createElement('button');
   button.type = 'button';
-  button.append(element('strong', '', c.title || msg('chat_untitled')), element('span', '', describe(c)));
-  button.addEventListener('click', () => openChat(c));
+  button.append(element('strong', '', title), element('span', '', about));
+  button.addEventListener('click', act);
   li.append(button);
   return li;
 }
@@ -136,10 +213,8 @@ function describe(c: ChatInfo): string {
 }
 
 function renderHead(): void {
-  if (!shown) return;
-  const info = lists.get(shown.agent)?.find((c) => c.id === shown!.id);
-  $('chat-title').textContent = info?.title || msg('chat_untitled');
-  $('chat-where').textContent = [PROGRAMS[shown.agent], info?.folder].filter(Boolean).join(', ');
+  $('chat-title').textContent = shown ? state.title || PROGRAMS[shown.agent] : 'Chromium MCP';
+  $('chat-where').textContent = shown ? [PROGRAMS[shown.agent], state.folder].filter(Boolean).join(', ') : '';
 }
 
 // Conversation ------------------------------------------------------------
@@ -183,7 +258,7 @@ function inline(text: string): Node {
   return document.createTextNode(text);
 }
 
-function element(tag: string, className: string, text: string): HTMLElement {
+export function element(tag: string, className: string, text: string): HTMLElement {
   const el = document.createElement(tag);
   el.className = className;
   el.textContent = text;
@@ -200,6 +275,7 @@ function statusText(): string {
 
 let shownAsks = '';
 function renderState(): void {
+  renderHead();
   const status = $('chat-status');
   status.textContent = statusText();
   status.classList.toggle('failed', Boolean(failure));

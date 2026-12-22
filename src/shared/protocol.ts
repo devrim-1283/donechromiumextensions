@@ -26,6 +26,12 @@ export interface SessionRef {
   folder?: string;
 }
 
+/** The conversation that works in a tab. */
+export interface TabUser {
+  client: string;
+  run: string;
+}
+
 /** A connected program, as the panel shows it. */
 export interface Agent {
   client: string;
@@ -84,6 +90,8 @@ export interface ChatState {
   elsewhere?: 'idle' | 'busy';
   asks: ChatAsk[];
   commands: string[];
+  title: string;
+  folder: string;
 }
 
 /** Panel to host, through the extension. */

@@ -202,7 +202,9 @@ class ClaudeConversation implements Conversation {
     if (`${size}:${mtimeMs}` === this.stamp) return;
     this.stamp = `${size}:${mtimeMs}`;
     const lines = await tail(this.path, HISTORY);
-    this.cwd = about(lines).cwd || this.cwd;
+    const { title, cwd } = about(lines);
+    this.cwd = cwd || this.cwd;
+    this.view.setState({ title: window?.name ?? (title || this.view.state.title), folder: folderName(this.cwd) });
     this.view.replace(toItems(lines));
   }
 

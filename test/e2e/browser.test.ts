@@ -197,9 +197,10 @@ describe('devtools', () => {
     expect(await c.call('console', { since: last })).toContain('0 of 0');
     expect(await c.call('console', { level: 'error', query: '/BOOM/i' })).toContain('1 of 1');
     const pay = refOf(await c.call('snapshot'), /"Payment" \[\w+\]\n.*\n\s+button "Pay now" \[(\w+)\]/);
-    await c.act({ action: 'click', ref: pay });
+    // The frame shows that it was clicked, so a lost click and a lost message can be told apart.
+    expect(await c.act({ action: 'click', ref: pay })).toContain('paid');
     // The frame runs in a process of its own, so its messages can come after the click is done.
-    await expect.poll(() => c.call('console', { query: 'frame log', since: last })).toContain('?cross');
+    await expect.poll(() => c.call('console', { query: 'frame log', since: last }), { timeout: 5000 }).toContain('?cross');
   });
   it('replays the console of a tab the user already had open', async () => {
     const page = await rig.context.newPage();
@@ -374,6 +375,7 @@ describe('tabs and sessions', () => {
 
     const panel = await rig.context.newPage();
     await panel.goto(`chrome-extension://${EXTENSION_ID}/panel.html`);
+    await panel.locator('#open-settings').click();
     const row = (text: string) => panel.locator('#agent-list > li', { hasText: text });
     await row('claude-session-1').waitFor();
     expect(await row('claude-session-1').innerText()).toMatch(/Claude Code[^]*Second/);

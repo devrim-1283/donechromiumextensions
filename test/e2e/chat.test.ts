@@ -4,13 +4,14 @@ import { delimiter, join } from 'node:path';
 import type { Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EXTENSION_ID } from '../../src/shared/protocol.ts';
-import { Rig } from './harness.ts';
+import { Rig, startSite } from './harness.ts';
 
 const home = mkdtempSync(join(tmpdir(), 'cm-chat-'));
 const CLAUDE_ID = '11111111-2222-4333-8444-555555555555';
 const transcript = join(home, 'claude/projects/p', `${CLAUDE_ID}.jsonl`);
 let rig: Rig;
 let panel: Page;
+let site: Awaited<ReturnType<typeof startSite>>;
 
 function fakePrograms(): void {
   const bin = join(home, 'bin');
@@ -38,6 +39,7 @@ function fakeTranscript(): void {
 beforeAll(async () => {
   fakePrograms();
   fakeTranscript();
+  site = await startSite();
   rig = new Rig();
   rig.install();
   await rig.launch();
@@ -47,13 +49,17 @@ beforeAll(async () => {
 }, 90_000);
 afterAll(async () => {
   await rig.stop();
+  site.server.closeAllConnections();
+  site.server.close();
   rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }, 30_000);
 
 const shot = (name: string) => (process.env['SHOTS'] ? panel.screenshot({ path: join(process.env['SHOTS'], `${name}.png`) }) : undefined);
 const open = async (title: string) => {
-  await panel.locator('#show-chat').click();
-  if (await panel.locator('#chat-one').isVisible()) await panel.locator('#chat-back').click();
+  if (await panel.locator('#open-settings').isVisible()) {
+    await panel.locator('#open-settings').click();
+    await panel.locator('#open-all').click();
+  }
   await panel.locator('#chats button', { hasText: title }).click();
 };
 const say = async (text: string) => {
@@ -63,11 +69,14 @@ const say = async (text: string) => {
 
 describe('conversations in the side panel', () => {
   it('stay off until the user turns them on', async () => {
-    await panel.locator('#show-chat').click();
     await panel.locator('#chat-on').waitFor();
     await shot('off');
-    expect(await panel.locator('#chats li').count()).toBe(0);
     await panel.locator('#chat-on').click();
+    await panel.locator('#none-title').waitFor();
+    await shot('none');
+    await panel.locator('#open-settings').click();
+    await shot('settings');
+    await panel.locator('#open-all').click();
     await expect.poll(() => panel.locator('#chats li').count(), { timeout: 20_000 }).toBe(3);
     await shot('list');
     await panel.locator('#chat-search').fill('login');
@@ -129,12 +138,42 @@ describe('conversations in the side panel', () => {
     if (name === 'opencode') expect(readFileSync(join(home, 'rules.json'), 'utf8')).toBe('[]');
   });
 
+  it('belong to the tab that the user looks at', async () => {
+    const mine = await rig.context.newPage();
+    await mine.goto(`${site.url}/?mine`);
+    await panel.locator('#none-title').waitFor();
+    const talk = (id: string) => rig.client('talk', 'claude-code', { CLAUDE_CODE_SESSION_ID: id });
+    const agent = await talk(CLAUDE_ID);
+    await agent.call('navigate', { url: `${site.url}/second.html` });
+    // It works in the background, and is offered for as long as the user is elsewhere.
+    await panel.locator('#users button', { hasText: 'Claude Code' }).waitFor();
+    await shot('users');
+    const theirs = rig.context.pages().find((p) => p.url().endsWith('/second.html'))!;
+    await theirs.bringToFront();
+    await panel.locator('#messages li', { hasText: 'From the terminal' }).waitFor();
+    expect(await panel.locator('#chat-title').innerText()).toBe('Login page');
+    await panel.locator('#message').fill('half a thought');
+    await mine.bringToFront();
+    await panel.locator('#none-title').waitFor();
+    await theirs.bringToFront();
+    await expect.poll(() => panel.locator('#message').inputValue()).toBe('half a thought');
+    await panel.locator('#message').fill('');
+
+    // The next turn has a server of its own and still goes on in the same tab.
+    await agent.client.close();
+    const next = await talk(CLAUDE_ID);
+    expect(await next.call('snapshot')).toContain('# Second page');
+    await next.client.close();
+    const stranger = await talk('99999999-2222-4333-8444-555555555555');
+    expect(await stranger.fails('snapshot')).toContain('no tab yet');
+    await stranger.client.close();
+    await mine.close();
+  });
+
   it('stop at once when switched off', async () => {
     await say('Clean up again');
     await panel.locator('.ask').waitFor();
     await rig.setSettings({ chat: false });
-    await panel.locator('#show-browser').click();
-    await panel.locator('#show-chat').click();
     await panel.locator('#chat-on').waitFor();
     expect(existsSync(transcript)).toBe(true);
   });

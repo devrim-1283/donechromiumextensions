@@ -1,4 +1,4 @@
-import type { SessionRef } from '../shared/protocol.ts';
+import type { SessionRef, TabUser } from '../shared/protocol.ts';
 import { offLimits } from './policy.ts';
 
 export interface SavedTab {
@@ -18,6 +18,8 @@ export interface Session {
   used: number;
   color: chrome.tabGroups.TabGroup['color'];
   note?: string;
+  /** The conversation that worked here last. It stays known after its program has left. */
+  by?: TabUser;
   /** Saved for someone to continue. */
   saved?: boolean;
   tabs: SavedTab[];
@@ -70,7 +72,29 @@ export async function seatOf(ref: SessionRef): Promise<Seat> {
   return seat;
 }
 
+/**
+ * A conversation that comes back with a new server, as with every turn from the side panel,
+ * goes on in its earlier session and tabs, unless another program works there.
+ */
+export async function continueRun(ref: SessionRef, isFree: (session: string) => boolean): Promise<void> {
+  const map = await seats();
+  if (!ref.run || map[ref.id]) return;
+  const mine = Object.values(await all()).filter((s) => s.by?.run === ref.run && s.by?.client === ref.client && s.tabs.length && isFree(s.id));
+  const last = mine.sort((a, b) => b.used - a.used)[0];
+  if (last) map[ref.id] = { session: last.id, seen: Date.now() };
+}
+
+export async function userOf(tabId: number): Promise<TabUser | null> {
+  return (await ownerOf(tabId))?.by ?? null;
+}
+
 export async function sessionFor(ref: SessionRef): Promise<Session> {
+  const session = await findOrCreate(ref);
+  if (ref.client && ref.run) session.by = { client: ref.client, run: ref.run };
+  return session;
+}
+
+async function findOrCreate(ref: SessionRef): Promise<Session> {
   const sessions = await all();
   const id = (await seatOf(ref)).session;
   const existing = sessions[id];
