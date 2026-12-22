@@ -11,7 +11,10 @@ const rules = join(home, 'rules.json');
 
 if (args[0] === 'api') {
   if (args[1] === 'PATCH') writeFileSync(rules, JSON.stringify(JSON.parse(args[4]).permissions));
-  console.log(JSON.stringify({ data: { permissions: existsSync(rules) ? JSON.parse(readFileSync(rules, 'utf8')) : null } }));
+  const rule = (action, resource, effect) => ({ action, resource, effect });
+  if (args[2].startsWith('/api/agent')) console.log(JSON.stringify({ data: [{ id: 'build', permissions: [rule('*', '*', 'allow'), rule('shell', 'git push*', 'deny')] }] }));
+  else if (args[2].startsWith('/api/config')) console.log('[]');
+  else console.log(JSON.stringify({ data: { permissions: existsSync(rules) ? JSON.parse(readFileSync(rules, 'utf8')) : null } }));
   process.exit();
 } else if (args[0] === 'acp') acp();
 else claude();
