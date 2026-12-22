@@ -60,6 +60,8 @@ describe('hidePasswords', () => {
     ['{"user":"ada","password":["hunter2"],"a":{"new_passwd":{"x":"hunter2"}}}'],
     ['user=ada&pass%77ord=hunter2&x=1'],
     [`${part('user', 'ada')}${part('password', 'hunter2')}--b1--`],
+    ['{"fields":[{"name":"password","value":"hunter2"}],"raw":"{\\"password\\":\\"hunter2\\"}"}'],
+    ['payload=%7B%22password%22%3A%22hunter2%22%7D'],
     ['<login user="ada" password="hunter2"/>'],
   ])('hides them in %s', (body) => expect(hidePasswords(body)).not.toContain('hunter2'));
   it('leaves the rest readable', () => {

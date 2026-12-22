@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -315,7 +314,7 @@ describe('extreme conditions', () => {
     await open('/csp');
     const call = c.raw('evaluate', { expression: 'new Promise((r) => setTimeout(r, 5000))' });
     await new Promise((r) => setTimeout(r, 500));
-    execFileSync('pkill', ['-9', '-f', `${rig.home}/h/app/cli.js host`]);
+    rig.killHost();
     expect((await call).isError).toBe(true);
     await new Promise((r) => setTimeout(r, 3500));
     expect(await c.call('snapshot')).toContain('# Strict');
