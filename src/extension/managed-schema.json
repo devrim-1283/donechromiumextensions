@@ -11,6 +11,10 @@
       "type": "array",
       "items": { "type": "string" }
     },
+    "disableChat": {
+      "description": "Turns off reading and continuing conversations of agents from the side panel.",
+      "type": "boolean"
+    },
     "disableEvaluate": {
       "description": "Turns off running JavaScript in pages.",
       "type": "boolean"

@@ -1,4 +1,5 @@
 import { createServer, type Socket } from 'node:net';
+import { Chats } from './chat/index.ts';
 import { listenAt, removeFile } from '../shared/channel.ts';
 import { FrameReader, readLines, writeFrame } from '../shared/framing.ts';
 import type { BrowserInfo, ClientMessage, FromExtension, HostMessage, ToExtension } from '../shared/protocol.ts';
@@ -53,14 +54,18 @@ export function runHost(): void {
     for (const socket of clients.values()) toClient(socket, { t: 'browser', browser: info });
   };
 
+  const chats = new Chats((event) => toExtension(event));
+
   const onExtension = (msg: FromExtension) => {
     if (msg.t === 'browser') return onBrowser(msg.browser);
+    if (msg.t === 'chat') return chats.handle(msg);
     const { client, ...res } = msg;
     const socket = clients.get(client);
     if (socket) toClient(socket, res);
   };
 
   const shutdown = () => {
+    chats.close();
     if (file) removeFile(file);
     process.exit(0);
   };

@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        suite: [unit, browser, extreme]
+        suite: [unit, browser, extreme, chat]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:

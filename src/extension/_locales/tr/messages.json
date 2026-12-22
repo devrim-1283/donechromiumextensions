@@ -84,5 +84,85 @@
   },
   "name_hint": {
     "message": "Birden çok profil bağlıyken ajanlar doğru olanı bu adla seçer."
+  },
+  "view_browser": {
+    "message": "Tarayıcı"
+  },
+  "view_chat": {
+    "message": "Sohbetler"
+  },
+  "chat_off_title": {
+    "message": "Ajanlarınla buradan konuş"
+  },
+  "chat_off_text": {
+    "message": "Bu bilgisayardaki Claude Code, opencode ve Antigravity konuşmalarını sayfanın yanında oku, onlara mesaj gönder."
+  },
+  "chat_off_rules": {
+    "message": "Mesajın üzerine ajan bu bilgisayarda komut çalıştırabilir. Claude Code ve opencode, komut çalıştırmadan ve dosya değiştirmeden önce her zaman burada sorar. Antigravity, kendi ayarlarında izin verilmemişse sorar."
+  },
+  "chat_on": {
+    "message": "Sohbetleri aç"
+  },
+  "chat_disable": {
+    "message": "Sohbetleri kapat"
+  },
+  "chat_search": {
+    "message": "Konuşmalarda ara"
+  },
+  "chat_messages": {
+    "message": "Mesajlar"
+  },
+  "chat_loading": {
+    "message": "Konuşmalar yükleniyor…"
+  },
+  "chat_none": {
+    "message": "Konuşma bulunamadı."
+  },
+  "chat_untitled": {
+    "message": "Başlıksız"
+  },
+  "chat_back": {
+    "message": "Geri"
+  },
+  "chat_write": {
+    "message": "Mesaj yaz, komutlar için / yaz"
+  },
+  "chat_send": {
+    "message": "Gönder"
+  },
+  "chat_stop": {
+    "message": "Durdur"
+  },
+  "chat_working": {
+    "message": "Çalışıyor…"
+  },
+  "chat_waits": {
+    "message": "Yanıtını bekliyor."
+  },
+  "chat_elsewhere_busy": {
+    "message": "Başka bir pencerede çalışıyor. Bitince yazabilirsin."
+  },
+  "chat_elsewhere_idle": {
+    "message": "Başka bir pencerede de açık. Buradan yazdıkların, konuşmayı orada yeniden açana kadar o pencerede görünmez."
+  },
+  "chat_ask": {
+    "message": "$VALUE$ için izin verilsin mi?",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "chat_allow": {
+    "message": "Bir kez izin ver"
+  },
+  "chat_deny": {
+    "message": "Reddet"
+  },
+  "chat_open": {
+    "message": "Konuşmayı aç"
+  },
+  "chat_offline": {
+    "message": "Tarayıcı ajanlara kapalı ya da yerel yardımcı kurulu değil. Tarayıcı sekmesine bak."
   }
 }

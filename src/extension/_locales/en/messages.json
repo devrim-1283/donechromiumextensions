@@ -84,5 +84,85 @@
   },
   "name_hint": {
     "message": "Helps agents pick the right profile when several are connected."
+  },
+  "view_browser": {
+    "message": "Browser"
+  },
+  "view_chat": {
+    "message": "Conversations"
+  },
+  "chat_off_title": {
+    "message": "Continue conversations with your agents here"
+  },
+  "chat_off_text": {
+    "message": "Read conversations of Claude Code, opencode and Antigravity on this computer next to the page, and send them messages."
+  },
+  "chat_off_rules": {
+    "message": "A message can make an agent run commands on this computer. Claude Code and opencode always ask here before they run a command or change a file. Antigravity asks unless its own settings allow it."
+  },
+  "chat_on": {
+    "message": "Turn on conversations"
+  },
+  "chat_disable": {
+    "message": "Turn off conversations"
+  },
+  "chat_search": {
+    "message": "Search conversations"
+  },
+  "chat_messages": {
+    "message": "Messages"
+  },
+  "chat_loading": {
+    "message": "Loading conversations…"
+  },
+  "chat_none": {
+    "message": "No conversations found."
+  },
+  "chat_untitled": {
+    "message": "Untitled"
+  },
+  "chat_back": {
+    "message": "Back"
+  },
+  "chat_write": {
+    "message": "Write a message, or / for commands"
+  },
+  "chat_send": {
+    "message": "Send"
+  },
+  "chat_stop": {
+    "message": "Stop"
+  },
+  "chat_working": {
+    "message": "Working…"
+  },
+  "chat_waits": {
+    "message": "Waiting for your answer."
+  },
+  "chat_elsewhere_busy": {
+    "message": "Working in another window. You can write when it is done."
+  },
+  "chat_elsewhere_idle": {
+    "message": "Also open in another window. That window does not show what you write here until you open the conversation there again."
+  },
+  "chat_ask": {
+    "message": "Allow $VALUE$?",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "chat_allow": {
+    "message": "Allow once"
+  },
+  "chat_deny": {
+    "message": "Deny"
+  },
+  "chat_open": {
+    "message": "Open conversation"
+  },
+  "chat_offline": {
+    "message": "The browser is switched off for agents, or the local helper is missing. See the Browser tab."
   }
 }

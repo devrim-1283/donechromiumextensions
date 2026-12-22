@@ -7,6 +7,11 @@
     <link rel="stylesheet" href="panel.css" />
   </head>
   <body>
+    <nav>
+      <button id="show-browser" type="button" data-i18n="view_browser"></button>
+      <button id="show-chat" type="button" data-i18n="view_chat"></button>
+    </nav>
+    <div id="browser-view">
     <header>
       <svg class="cable" viewBox="0 0 320 44" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
         <g class="left"><path d="M0 22H132" /><rect x="128" y="13" width="26" height="18" rx="4" /><path class="pin" d="M154 18h9M154 26h9" /></g>
@@ -40,6 +45,36 @@
         <p class="hint" data-i18n="name_hint"></p>
       </section>
     </main>
+    </div>
+    <div id="chat-view" hidden>
+      <section id="chat-off">
+        <h2 data-i18n="chat_off_title"></h2>
+        <p data-i18n="chat_off_text"></p>
+        <p class="hint" data-i18n="chat_off_rules"></p>
+        <button id="chat-on" type="button" class="main" data-i18n="chat_on"></button>
+      </section>
+      <section id="chat-list" hidden>
+        <input id="chat-search" type="search" data-i18n-label="chat_search" autocomplete="off" spellcheck="false" />
+        <p id="chat-note" class="hint" role="status"></p>
+        <ul id="chats"></ul>
+        <button id="chat-disable" type="button" data-i18n="chat_disable"></button>
+      </section>
+      <section id="chat-one" hidden>
+        <div class="bar">
+          <button id="chat-back" type="button" data-i18n="chat_back"></button>
+          <div><strong id="chat-title"></strong><span id="chat-where"></span></div>
+        </div>
+        <ol id="messages" tabindex="0" data-i18n-label="chat_messages"></ol>
+        <div id="asks" aria-live="assertive"></div>
+        <p id="chat-status" role="status"></p>
+        <form id="composer">
+          <ul id="commands" hidden></ul>
+          <textarea id="message" rows="2" data-i18n-label="chat_write"></textarea>
+          <button id="send" class="main" data-i18n="chat_send"></button>
+          <button id="stop" type="button" data-i18n="chat_stop" hidden></button>
+        </form>
+      </section>
+    </div>
     <script type="module" src="panel.js"></script>
   </body>
 </html>

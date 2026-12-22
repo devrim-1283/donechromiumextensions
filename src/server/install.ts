@@ -68,7 +68,8 @@ opencode, under mcp.servers in ~/.config/opencode/opencode.json:
 
 function shellScript(node: string): string {
   const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
-  return `#!/bin/sh\nCHROMIUM_MCP_HOME=${quote(HOME_DIR)} exec ${quote(node)} ${quote(join(APP_DIR, 'cli.js'))} host\n`;
+  // Browsers start with a short PATH, in which the agents for the chat are not found.
+  return `#!/bin/sh\nPATH=${quote(process.env['PATH'] ?? '')} CHROMIUM_MCP_HOME=${quote(HOME_DIR)} exec ${quote(node)} ${quote(join(APP_DIR, 'cli.js'))} host\n`;
 }
 
 /** %~dp0 is the folder of the script, which avoids writing a home folder with special characters into it. */
