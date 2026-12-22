@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import type { ChatAgent, ChatInfo, ChatItem, ChatRef } from '../../shared/protocol.ts';
 import { VERSION } from '../../shared/protocol.ts';
-import { folderName, inputText, JsonProcess, MAX_ASK } from './process.ts';
+import { folderName, inputText, JsonProcess } from './process.ts';
 import type { Conversation, Driver, View } from './view.ts';
 
 interface Message {
@@ -225,9 +225,7 @@ class AcpConversation implements Conversation {
     const ask = `ask-${id}`;
     const detail = inputText(call.rawInput ?? {}, MAIN) || (call.title ?? '');
     this.asks.set(ask, { id, options });
-    // Too long to show in full, so nobody could judge it.
-    if (detail.length > MAX_ASK) return this.answer(ask, false);
-    this.view.ask({ id: ask, title: call.name ?? call.title ?? '', detail });
+    if (!this.view.ask({ id: ask, title: call.name ?? call.title ?? '', detail })) this.answer(ask, false);
   }
 
   onUpdate(u: Update): void {

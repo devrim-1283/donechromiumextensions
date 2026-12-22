@@ -74,8 +74,12 @@ export class View {
     this.sendState();
   }
 
-  ask(ask: ChatAsk): void {
-    this.setState({ asks: [...this.state.asks, ask] });
+  /** False when it is too long to show in full. Nobody could judge it then, so the caller has to say no. */
+  ask(ask: ChatAsk): boolean {
+    const asks = [...this.state.asks, ask];
+    if (Buffer.byteLength(JSON.stringify(asks)) > MAX_BATCH) return false;
+    this.setState({ asks });
+    return true;
   }
   answered(id: string): void {
     this.setState({ asks: this.state.asks.filter((a) => a.id !== id) });

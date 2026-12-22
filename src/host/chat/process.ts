@@ -23,16 +23,19 @@ export function safeEnv(): NodeJS.ProcessEnv {
 }
 const isFile = (path: string) => existsSync(path) && statSync(path).isFile();
 
-/** The part that matters first, then everything else the agent asked for, so that nothing is approved unseen. */
-export const MAX_ASK = 100_000;
+/**
+ * Everything the agent asks for, so that nothing is approved unseen. The command or file comes first.
+ * Switches go above one that is long, but never text, which could pass for the real thing.
+ */
 export function inputText(input: Record<string, unknown>, main: string[]): string {
   const key = main.find((k) => typeof input[k] === 'string');
-  const text = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
-  const rest = Object.entries(input).filter(([k]) => k !== key).map(([k, v]) => `${k}: ${text(v)}`);
-  // Short settings must not hide below a long text.
-  const first = key === undefined ? [] : [text(input[key])];
-  if (first[0] && first[0].length > 400) rest.push(...first.splice(0));
-  return [...first, ...rest.sort((a, b) => a.length - b.length)].join('\n');
+  const line = (k: string) => `${k}: ${typeof input[k] === 'string' ? input[k] : JSON.stringify(input[k])}`;
+  const others = Object.keys(input).filter((k) => k !== key);
+  const switches = others.filter((k) => /^(boolean|number)$/.test(typeof input[k])).map(line);
+  const texts = others.filter((k) => !/^(boolean|number)$/.test(typeof input[k])).map(line);
+  const subject = key === undefined ? '' : String(input[key]);
+  if (subject.length > 400) return [...switches, line(key!), ...texts].join('\n');
+  return [...(subject ? [subject] : []), ...switches, ...texts].join('\n');
 }
 
 /** A program that talks JSON, one message per line. */

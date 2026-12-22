@@ -4,7 +4,7 @@ import { open } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { ChatInfo, ChatItem, ChatRef } from '../../shared/protocol.ts';
-import { folderName, inputText, JsonProcess, MAX_ASK, NotInstalled, parse } from './process.ts';
+import { folderName, inputText, JsonProcess, NotInstalled, parse } from './process.ts';
 import type { Conversation, Driver, View } from './view.ts';
 
 const HOME = process.env['CLAUDE_CONFIG_DIR'] ?? join(homedir(), '.claude');
@@ -242,10 +242,9 @@ class ClaudeConversation implements Conversation {
     if (subtype !== 'can_use_tool') return;
     // The panel has no form for choices, so they are asked for as text.
     if (tool === 'AskUserQuestion') return respond(child, m.request_id!, { behavior: 'deny', message: 'Ask your question as normal text and end your turn.' });
-    const detail = inputText(input, MAIN);
-    if (detail.length > MAX_ASK) return respond(child, m.request_id!, { behavior: 'deny', message: 'This is too long to show to the user. Do it in smaller steps.' });
+    const shown = this.view.ask({ id: m.request_id!, title: tool ?? '', detail: inputText(input, MAIN) });
+    if (!shown) return respond(child, m.request_id!, { behavior: 'deny', message: 'This is too long to show to the user. Do it in smaller steps.' });
     this.asks.set(m.request_id!, input);
-    this.view.ask({ id: m.request_id!, title: tool ?? '', detail });
   }
 
   answer(ask: string, allow: boolean): void {
