@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
+import { tighten, type Rule } from '../../src/host/chat/opencode.ts';
 import { findProgram, inputText } from '../../src/host/chat/process.ts';
 import { FrameReader, readLines, writeFrame } from '../../src/shared/framing.ts';
 import { redact } from '../../src/server/audit.ts';
@@ -87,6 +88,15 @@ describe('chat', () => {
     writeFileSync(file, '');
     expect(findProgram('tool', ['.', '', folder].join(delimiter))).toBe(file);
     expect(() => findProgram('package.json', '.')).toThrow('not installed');
+  });
+  it('makes opencode ask, but keeps what is forbidden', () => {
+    const rule = (action: string, resource: string, effect: Rule['effect']) => ({ action, resource, effect });
+    const starts = (pattern: string, value: string) => pattern === '*' || value.startsWith(pattern.replace('*', ''));
+    const verdict = (rules: Rule[], action: string, value: string) => tighten(rules).findLast((r) => starts(r.action, action) && starts(r.resource, value))?.effect;
+    const own = [rule('*', '*', 'allow'), rule('shell', 'git push*', 'deny'), rule('shell', 'git push --dry*', 'allow'), rule('webfetch', '*', 'deny')];
+    expect(['ls', 'git push', 'git push --dry-run'].map((c) => verdict(own, 'shell', c))).toEqual(['ask', 'deny', 'ask']);
+    expect([verdict(own, 'webfetch', 'x'), verdict(own, 'read', 'x'), verdict([], 'edit', 'x')]).toEqual(['deny', 'allow', 'ask']);
+    expect(verdict([rule('*', '*', 'deny')], 'shell', 'ls')).toBe('deny');
   });
   it('shows everything that is asked for', () => {
     expect(inputText({ description: 'List files', command: 'ls', dangerouslyDisableSandbox: true }, ['command', 'description'])).toBe('ls\ndangerouslyDisableSandbox: true\ndescription: List files');

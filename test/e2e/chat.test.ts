@@ -122,7 +122,7 @@ describe('conversations in the side panel', () => {
     expect(await panel.locator('#message').inputValue()).toBe('/review ');
     await say('Clean up');
     await panel.locator('.ask', { hasText: 'rm -rf build' }).waitFor();
-    if (name === 'opencode') expect(readFileSync(join(home, 'rules.json'), 'utf8')).toContain('"shell"');
+    if (name === 'opencode') expect(readFileSync(join(home, 'rules.json'), 'utf8')).toMatch(/"shell","resource":"\*","effect":"ask".*"git push\*","effect":"deny"\}\]$/);
     await panel.locator('.ask .main').click();
     await panel.locator('#messages li', { hasText: 'It ran.' }).waitFor();
     await panel.locator('#send').waitFor();
