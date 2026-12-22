@@ -12,6 +12,7 @@ import { idleLimit } from '../../src/extension/cleanup.ts';
 import { interpolate } from '../../src/extension/actions.ts';
 import { matcher } from '../../src/extension/console.ts';
 import { parseChord } from '../../src/extension/keys.ts';
+import { hidePasswords } from '../../src/extension/network.ts';
 import { diff, limitLines, splice } from '../../src/extension/page.ts';
 import { hostMatches, normalizeUrl, verdict } from '../../src/extension/policy.ts';
 import { docPrefix } from '../../src/extension/tab.ts';
@@ -50,6 +51,20 @@ describe('redact, for the audit log', () => {
   it('hides typed keys and lists of values', () => {
     const line = JSON.stringify(redact({ steps: [{ action: 'press', keys: 'Mod+hunter2' }, { action: 'fill', value: ['hunter2'] }] }));
     expect(line).not.toContain('hunter2');
+  });
+});
+
+describe('hidePasswords', () => {
+  const part = (name: string, value: string) => `--b1\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+  it.each([
+    ['{"user":"ada","password":["hunter2"],"a":{"new_passwd":{"x":"hunter2"}}}'],
+    ['user=ada&pass%77ord=hunter2&x=1'],
+    [`${part('user', 'ada')}${part('password', 'hunter2')}--b1--`],
+    ['<login user="ada" password="hunter2"/>'],
+  ])('hides them in %s', (body) => expect(hidePasswords(body)).not.toContain('hunter2'));
+  it('leaves the rest readable', () => {
+    expect(hidePasswords('user=ada&password=x&n=1')).toBe('user=ada&password=<hidden>&n=1');
+    expect(hidePasswords('{"q":"shoes"}')).toBe('{"q":"shoes"}');
   });
 });
 

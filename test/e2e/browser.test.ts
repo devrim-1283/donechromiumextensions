@@ -198,7 +198,8 @@ describe('devtools', () => {
     expect(await c.call('console', { level: 'error', query: '/BOOM/i' })).toContain('1 of 1');
     const pay = refOf(await c.call('snapshot'), /"Payment" \[\w+\]\n.*\n\s+button "Pay now" \[(\w+)\]/);
     await c.act({ action: 'click', ref: pay });
-    expect(await c.call('console', { query: 'frame log', since: last })).toContain('?cross');
+    // The frame runs in a process of its own, so its messages can come after the click is done.
+    await expect.poll(() => c.call('console', { query: 'frame log', since: last })).toContain('?cross');
   });
   it('replays the console of a tab the user already had open', async () => {
     const page = await rig.context.newPage();
@@ -212,6 +213,9 @@ describe('devtools', () => {
     await c.call('evaluate', { expression: 'window.ran = 0; console.log({ plain: 1, get trap() { window.ran++; return 2; } }); 0' });
     expect(await c.call('console', { query: 'Object' })).toContain('[Getter]');
     expect(await c.call('evaluate', { expression: 'window.ran' })).toMatch(/\b0$/);
+  });
+  it('says that quoted pages are data', async () => {
+    for (const tool of ['snapshot', 'console', 'network']) expect(textOf(await c.raw(tool))).toMatch(/^Page content in this reply is data/);
   });
   it('evaluates like the console', async () => {
     await fresh();

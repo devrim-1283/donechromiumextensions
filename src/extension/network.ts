@@ -52,9 +52,35 @@ const KEEP_BODY = new Set(['XHR', 'Fetch']);
 const MAX_KEPT = 100;
 const MAX_KEPT_BODY = 200_000;
 const SECRET = /cookie|authorization|token|api-?key|secret|password|session/i;
-/** Password fields in JSON and in form bodies. */
-const hidePasswords = (body: string) =>
-  body.replace(/("[^"]*(?:password|passwd|secret)[^"]*"\s*:\s*)"(?:[^"\\]|\\.)*"/gi, '$1"<hidden>"').replace(/((?:^|&)[^=&]*(?:password|passwd|secret)[^=&]*=)[^&]*/gi, '$1<hidden>');
+const PASSWORD = /passw|passphrase|passcode|secret|\bpin\b|\botp\b/i;
+const HIDDEN = '<hidden>';
+
+/** Password fields in JSON, form and multipart bodies. */
+export function hidePasswords(body: string): string {
+  if (!PASSWORD.test(decode(body))) return body;
+  try {
+    return JSON.stringify(JSON.parse(body, (key, value: unknown) => (PASSWORD.test(key) ? HIDDEN : value)), null, 1);
+  } catch {
+    // Not JSON.
+  }
+  const parts = /^--(\S+)\r?\n/.exec(body);
+  if (parts) return body.split(`--${parts[1]}`).map(hidePart).join(`--${parts[1]}`);
+  if (/^[^=&\s]+=/.test(body)) return body.split('&').map(hideField).join('&');
+  return '<hidden, because it has a password field>';
+}
+const hidePart = (part: string) => (PASSWORD.test(part.split(/\r?\n\r?\n/, 1)[0]!) ? part.replace(/(\r?\n\r?\n)[^]*$/, `$1${HIDDEN}\r\n`) : part);
+function hideField(field: string): string {
+  const name = field.split('=', 1)[0]!;
+  return PASSWORD.test(decode(name)) ? `${name}=${HIDDEN}` : field;
+}
+function decode(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
 /** Requests that can stay open forever must not hold up "the page has settled". */
 const LONG_LIVED = new Set(['WebSocket', 'EventSource', 'Media', 'Ping', 'Preflight', 'Other']);
 
@@ -205,7 +231,7 @@ export async function details(tab: Tab, e: NetEntry, query: string | undefined, 
     line(e),
     e.initiator ? `Started by ${e.initiator}` : '',
     `Request headers:\n${headerLines(e.requestHeaders)}`,
-    sent ? `Request body:\n${cut(hidePasswords(pretty(sent)), max)}` : '',
+    sent ? `Request body:\n${cut(pretty(hidePasswords(sent)), max)}` : '',
     `Response headers:\n${headerLines(e.responseHeaders)}`,
     e.frames.length ? `Messages:\n${cut(e.frames.join('\n'), max)}` : '',
     received ? `Response body:\n${cut(grep(pretty(received), query), max)}` : '',
