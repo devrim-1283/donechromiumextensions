@@ -102,9 +102,9 @@ export class Rig {
     await (await this.worker()).evaluate((v) => chrome.storage.local.set(v), values);
   }
 
-  async client(name: string, program = 'e2e'): Promise<Tools> {
+  async client(name: string, program = 'e2e', extra: Record<string, string> = {}): Promise<Tools> {
     const client = new Client({ name: program, version: '1' });
-    const env = { ...this.env, CHROMIUM_MCP_SESSION: name };
+    const env = { ...this.env, CHROMIUM_MCP_SESSION: name, ...extra };
     await client.connect(new StdioClientTransport({ command: process.execPath, args: [CLI], env, stderr: 'inherit' }));
     this.clients.push(client);
     const tools = new Tools(client);

@@ -1,4 +1,4 @@
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 export const HOST_NAME = 'com.donedynamics.chromium_mcp';
 export const EXTENSION_ID = 'hdgldcdieblkbmlfedjehljfklgjcfop';
 
@@ -21,6 +21,20 @@ export interface SessionRef {
   name: string;
   /** The program behind the server, such as claude-code, codex or opencode. */
   client?: string;
+  /** The conversation inside that program, as its own resume command knows it. */
+  run?: string;
+  folder?: string;
+}
+
+/** A connected program, as the popup shows it. */
+export interface Agent {
+  client: string;
+  run?: string;
+  folder?: string;
+  /** Time of its last request. */
+  at: number;
+  busy: boolean;
+  tabs: { id: number; title: string }[];
 }
 
 export interface Request {

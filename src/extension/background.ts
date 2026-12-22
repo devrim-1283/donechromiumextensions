@@ -1,5 +1,5 @@
 import { HOST_NAME, type BrowserInfo, type FromExtension, type ToExtension } from '../shared/protocol.ts';
-import { attach, attachedTabs, clientGone, clientNames, detachAll, dropClients, expectTab, forget, inUse, noteClient, onDebuggerEvent } from './manager.ts';
+import { agents, attach, attachedTabs, clientGone, detachAll, dropClients, expectTab, forget, inUse, onDebuggerEvent, requestEnded, requestStarted } from './manager.ts';
 import { invoke } from './methods.ts';
 import { loadRules, settings } from './policy.ts';
 import { addTab, forgetTabIds, listSessions, onTabRemoved, onTabUpdated, ownerOf, sessionFor } from './sessions.ts';
@@ -24,6 +24,11 @@ chrome.tabs.onRemoved.addListener((id, info) => {
 chrome.webNavigation.onCreatedNavigationTarget.addListener((d) => expectTab(adopt(d.sourceTabId, d.tabId)));
 chrome.tabs.onActivated.addListener(({ windowId, tabId }) => {
   shown.set(windowId, [shown.get(windowId)?.[1], tabId]);
+});
+// Only the popup asks.
+chrome.runtime.onMessage.addListener((_msg, _sender, reply) => {
+  void agents().then(reply, () => reply([]));
+  return true;
 });
 chrome.runtime.onStartup.addListener(() => void forgetTabIds().then(connect));
 chrome.runtime.onInstalled.addListener(() => void connect());
@@ -73,7 +78,7 @@ async function toggle(): Promise<void> {
 }
 
 async function status(s: { connected: boolean; error?: string }): Promise<void> {
-  await chrome.storage.session.set({ status: { error: '', ...s, clients: clientNames() } });
+  await chrome.storage.session.set({ status: { error: '', ...s } });
   await chrome.action.setBadgeText({ text: s.error ? '!' : '' });
   await chrome.action.setBadgeBackgroundColor({ color: '#b91c1c' });
 }
@@ -138,19 +143,17 @@ async function onHost(msg: ToExtension): Promise<void> {
       const s = (await listSessions()).find((x) => x.id === id);
       return (s?.tabs ?? []).flatMap((t) => (t.tabId === undefined ? [] : [t.tabId]));
     });
-    return status({ connected: Boolean(port) });
+    return;
   }
   const { client, id, session, method, params } = msg;
   try {
-    const known = clientNames().length;
-    noteClient(client, (await sessionFor(session)).id, session);
-    if (clientNames().length !== known) await status({ connected: true });
+    requestStarted(client, (await sessionFor(session)).id, session);
     const result = await invoke(session, method, params);
-    // Resuming moves the client to another session.
-    noteClient(client, (await sessionFor(session)).id, session);
     post({ t: 'res', client, id, ok: true, result });
   } catch (e) {
     post({ t: 'res', client, id, ok: false, error: friendly(e) });
+  } finally {
+    requestEnded(client, (await sessionFor(session)).id);
   }
 }
 

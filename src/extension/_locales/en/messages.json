@@ -17,14 +17,6 @@
   "waiting": {
     "message": "Ready. No agent is connected yet."
   },
-  "busy": {
-    "message": "Connected: $VALUE$",
-    "placeholders": {
-      "value": {
-        "content": "$1"
-      }
-    }
-  },
   "host_missing": {
     "message": "The local helper is not installed. Run this in a terminal, then switch off and on:"
   },
@@ -36,8 +28,28 @@
       }
     }
   },
-  "tabs_title": {
-    "message": "Tabs in use"
+  "agents_title": {
+    "message": "Agents using this browser"
+  },
+  "agent_busy": {
+    "message": "Working now"
+  },
+  "agent_now": {
+    "message": "Just now"
+  },
+  "agent_folder": {
+    "message": "Folder: $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "agent_run": {
+    "message": "Session id. Click to select it."
+  },
+  "agent_unknown": {
+    "message": "Unknown program"
   },
   "blocked_title": {
     "message": "Blocked sites"

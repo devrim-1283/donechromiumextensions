@@ -1,6 +1,6 @@
-import type { SessionRef } from '../shared/protocol.ts';
+import type { Agent, SessionRef } from '../shared/protocol.ts';
 import { assertUrl, settings } from './policy.ts';
-import { addTab, changed, openTab, ownerOf, seatOf, sessionFor, type Seat, type Session } from './sessions.ts';
+import { addTab, changed, listSessions, openTab, ownerOf, seatOf, sessionFor, type Seat, type Session } from './sessions.ts';
 import { CRASHED, Tab, within } from './tab.ts';
 
 const attached = new Map<number, Promise<Tab>>();
@@ -152,9 +152,36 @@ export const tabsArrived = () => Promise.all(arriving);
 
 // Which sessions have a connected server. ---------------------------------
 
-const clients = new Map<number, { session: string; ref: SessionRef }>();
-export const noteClient = (client: number, session: string, ref: SessionRef) => void clients.set(client, { session, ref });
-export const clientNames = () => [...clients.values()].map((c) => c.ref.client ?? 'unknown');
+interface Connected {
+  session: string;
+  ref: SessionRef;
+  at: number;
+  /** Requests it is waiting for. */
+  running: number;
+}
+const clients = new Map<number, Connected>();
+export function requestStarted(client: number, session: string, ref: SessionRef): void {
+  clients.set(client, { session, ref, at: Date.now(), running: (clients.get(client)?.running ?? 0) + 1 });
+}
+/** Resuming moves a client to another session. One that left during its request must not come back. */
+export function requestEnded(client: number, session: string): void {
+  const c = clients.get(client);
+  if (c) clients.set(client, { ...c, session, at: Date.now(), running: c.running - 1 });
+}
+
+export async function agents(): Promise<Agent[]> {
+  const sessions = await listSessions();
+  return [...clients.values()].sort((a, b) => b.at - a.at).map((c) => ({
+    client: c.ref.client ?? '',
+    run: c.ref.run,
+    folder: c.ref.folder,
+    at: c.at,
+    busy: c.running > 0,
+    tabs: (sessions.find((s) => s.id === c.session)?.tabs ?? []).flatMap((t) =>
+      t.tabId !== undefined && attached.has(t.tabId) ? [{ id: t.tabId, title: t.title || t.url }] : [],
+    ),
+  }));
+}
 
 /** Without a port nobody is connected, and nobody reports that they left. */
 export const dropClients = () => clients.clear();

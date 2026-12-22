@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import { FrameReader, readLines, writeFrame } from '../../src/shared/framing.ts';
 import { redact } from '../../src/server/audit.ts';
-import { timeoutFor } from '../../src/server/serve.ts';
+import { runOf, timeoutFor } from '../../src/server/serve.ts';
 import { checkUploadPath } from '../../src/server/upload.ts';
 import { interpolate } from '../../src/extension/actions.ts';
 import { matcher } from '../../src/extension/console.ts';
@@ -15,6 +15,18 @@ import { hostMatches, normalizeUrl, verdict } from '../../src/extension/policy.t
 import { docPrefix } from '../../src/extension/tab.ts';
 
 vi.mock('agent:source', () => ({ default: '' }));
+
+describe('runOf', () => {
+  const env = { CLAUDE_CODE_SESSION_ID: 'claude-1' };
+  it('finds the conversation of each program', () => {
+    expect(runOf('claude-code', { 'claudecode/toolUseId': 'x' }, env)).toBe('claude-1');
+    expect(runOf('opencode', { 'ai.opencode/sessionID': 'ses_1' }, env)).toBe('ses_1');
+    expect(runOf('antigravity-client', { 'antigravity.google/conversation_id': 'c-1' }, env)).toBe('c-1');
+  });
+  it('does not take the id of the Claude Code that started another program', () => {
+    expect(runOf('codex-mcp-client', undefined, env)).toBeUndefined();
+  });
+});
 
 describe('framing', () => {
   it('reads native messages split at any byte', async () => {

@@ -15,7 +15,7 @@ export function redact(input: unknown, key = ''): unknown {
   return key === 'url' ? input.replace(/[?#].*$/, '?…') : input.slice(0, 200);
 }
 
-export function audit(entry: { session: string; client?: string; tool: string; params: unknown; ok: boolean; ms: number }): void {
+export function audit(entry: { session: string; client?: string; run?: string; tool: string; params: unknown; ok: boolean; ms: number }): void {
   const now = new Date().toISOString();
   try {
     mkdirSync(AUDIT_DIR, { recursive: true, mode: 0o700 });

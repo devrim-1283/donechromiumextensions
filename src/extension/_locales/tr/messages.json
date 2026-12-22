@@ -17,14 +17,6 @@
   "waiting": {
     "message": "Hazır. Henüz bağlı ajan yok."
   },
-  "busy": {
-    "message": "Bağlı: $VALUE$",
-    "placeholders": {
-      "value": {
-        "content": "$1"
-      }
-    }
-  },
   "host_missing": {
     "message": "Yerel yardımcı kurulu değil. Terminalde şunu çalıştır, sonra anahtarı kapatıp aç:"
   },
@@ -36,8 +28,28 @@
       }
     }
   },
-  "tabs_title": {
-    "message": "Kullanılan sekmeler"
+  "agents_title": {
+    "message": "Bu tarayıcıyı kullanan ajanlar"
+  },
+  "agent_busy": {
+    "message": "Şu an kullanıyor"
+  },
+  "agent_now": {
+    "message": "Az önce"
+  },
+  "agent_folder": {
+    "message": "Klasör: $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "agent_run": {
+    "message": "Oturum kimliği. Seçmek için tıkla."
+  },
+  "agent_unknown": {
+    "message": "Bilinmeyen program"
   },
   "blocked_title": {
     "message": "Engelli siteler"

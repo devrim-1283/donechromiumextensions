@@ -1,6 +1,6 @@
 {
   "name": "@donedynamics/chromium-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MCP server and extension that let AI agents drive the Chromium browser you already use: read, click, type, console, network, screenshots, resumable sessions.",
   "license": "MIT",
   "type": "module",

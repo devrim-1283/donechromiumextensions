@@ -13,7 +13,7 @@ type Params = Record<string, unknown>;
 const SAME_IMAGE = 'Not sent again: it is identical to your last picture. Use screenshot with again:true if you no longer have that one.';
 
 export async function serve(): Promise<void> {
-  const bridge = new Bridge({ id: randomUUID().slice(0, 8), name: defaultName() });
+  const bridge = new Bridge({ id: randomUUID().slice(0, 8), name: defaultName(), folder: basename(process.cwd()) });
   const server = new McpServer({ name: 'chromium-mcp', version: VERSION }, { instructions: INSTRUCTIONS });
 
   for (const [name, spec] of Object.entries(TOOLS) as [string, ToolSpec][]) {
@@ -25,7 +25,10 @@ export async function serve(): Promise<void> {
         inputSchema: spec.schema,
         annotations: { readOnlyHint: spec.readOnly ?? false, openWorldHint: true },
       },
-      (params: Params) => run(bridge, name, params),
+      (params: Params, extra) => {
+        bridge.session.run = runOf(bridge.session.client, extra._meta);
+        return run(bridge, name, params);
+      },
     );
   }
 
@@ -41,6 +44,15 @@ export async function serve(): Promise<void> {
   process.on('SIGINT', stop);
   pruneAudit();
   await server.connect(new StdioServerTransport());
+}
+
+/**
+ * opencode and Antigravity name the conversation in every call, because one server can serve several.
+ * Claude Code names it in the environment, which programs started from Claude Code inherit, so the client must match.
+ */
+export function runOf(client: string | undefined, meta: Params = {}, env = process.env): string | undefined {
+  const id = meta['ai.opencode/sessionID'] ?? meta['antigravity.google/conversation_id'] ?? (client === 'claude-code' ? env['CLAUDE_CODE_SESSION_ID'] : undefined);
+  return typeof id === 'string' ? id.slice(0, 80) : undefined;
 }
 
 function defaultName(): string {
@@ -59,6 +71,7 @@ async function run(bridge: Bridge, tool: string, params: Params): Promise<CallTo
   audit({
     session: bridge.session.id,
     client: bridge.session.client,
+    run: bridge.session.run,
     tool,
     params,
     ok: !result.isError,

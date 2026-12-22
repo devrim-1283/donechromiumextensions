@@ -48,6 +48,7 @@ Sessions are kept by the extension, not by the agent. Every agent on the compute
 
 - `sessions list` shows them. `sessions resume` brings one back and reopens missing tabs.
 - Several agents can use one session at the same time. Each has its own current tab, and each reply starts with what the others did meanwhile.
+- The popup lists every agent that uses this browser: program, folder, conversation id, last request and tabs. Claude Code, opencode and Antigravity (`agy`) give their conversation id; other programs appear with name and folder.
 - `sessions save` stores a note for whoever continues.
 
 Screenshots are never written to disk. If the page looks the same as in the last picture, the agent gets one line of text instead of the picture again.

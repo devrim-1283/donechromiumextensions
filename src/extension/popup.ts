@@ -1,9 +1,9 @@
+import type { Agent } from '../shared/protocol.ts';
 import { settings } from './policy.ts';
 
 interface Status {
   connected: boolean;
   error: string;
-  clients: string[];
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -18,28 +18,29 @@ const label = $<HTMLInputElement>('label');
 
 async function readStatus(): Promise<Status> {
   const { status } = (await chrome.storage.session.get('status')) as { status?: Status };
-  return status ?? { connected: false, error: '', clients: [] };
+  return status ?? { connected: false, error: '' };
 }
 
-function statusText(on: boolean, s: Status): string {
+function statusText(on: boolean, s: Status, count: number): string {
   if (!on) return msg('off_hint');
   if (/not found|forbidden/i.test(s.error)) return msg('host_missing');
   if (s.error) return msg('host_error', s.error);
-  return s.clients.length ? msg('busy', [...new Set(s.clients)].join(', ')) : msg('waiting');
+  return count ? '' : msg('waiting');
 }
 
 async function render(): Promise<void> {
-  const [own, s] = await Promise.all([settings(), readStatus()]);
+  const [own, s, agents] = await Promise.all([settings(), readStatus(), readAgents()]);
   toggle.checked = own.enabled;
   $('title').textContent = msg(own.enabled ? 'on_title' : 'off_title');
-  $('status').textContent = statusText(own.enabled, s);
+  $('status').textContent = statusText(own.enabled, s, agents.length);
   const failed = own.enabled && Boolean(s.error);
   $('command').hidden = !(failed && /not found|forbidden/i.test(s.error));
   document.body.classList.toggle('on', own.enabled && !failed);
   document.body.classList.toggle('failed', failed);
   if (document.activeElement !== label) label.value = own.label;
   $('blocked').replaceChildren(...own.blockedHosts.map(blockedRow));
-  await Promise.all([renderBlockThis(own.blockedHosts), renderTabs()]);
+  renderAgents(own.enabled ? agents : []);
+  await renderBlockThis(own.blockedHosts);
 }
 
 function blockedRow(host: string): HTMLLIElement {
@@ -74,20 +75,68 @@ async function renderBlockThis(blocked: string[]): Promise<void> {
   button.onclick = () => void setBlocked((list) => [...list, host]);
 }
 
-async function renderTabs(): Promise<void> {
-  const targets = (await chrome.debugger.getTargets()).filter((t) => t.attached && t.tabId !== undefined);
-  $('tabs').hidden = !toggle.checked || !targets.length;
-  $('tab-list').replaceChildren(
-    ...targets.map((t) => {
-      const li = document.createElement('li');
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = t.title || t.url;
-      button.addEventListener('click', () => void showTab(t.tabId!));
-      li.append(button);
-      return li;
-    }),
-  );
+const PROGRAMS: Record<string, string> = {
+  'claude-code': 'Claude Code',
+  'codex-mcp-client': 'Codex',
+  'antigravity-client': 'Antigravity (agy)',
+};
+const readAgents = async (): Promise<Agent[]> => (await chrome.runtime.sendMessage('agents').catch(() => null)) ?? [];
+
+/** Only the agents: drawing the rest again would take the focus away from the user. */
+async function refreshAgents(): Promise<void> {
+  if (!toggle.checked) return;
+  const agents = await readAgents();
+  if (Boolean(agents.length) === $('agents').hidden) return render();
+  renderAgents(agents);
+}
+
+let shownAgents = '[]';
+function renderAgents(agents: Agent[]): void {
+  const rows = agents.map((a) => ({ ...a, when: a.busy ? msg('agent_busy') : ago(a.at), at: 0 }));
+  // Drawing again would drop the focus and a selected id, so only do it for news.
+  const now = JSON.stringify(rows);
+  if (now === shownAgents) return;
+  shownAgents = now;
+  $('agents').hidden = !rows.length;
+  $('agent-list').replaceChildren(...rows.map(agentRow));
+}
+
+function agentRow(a: Agent & { when: string }): HTMLLIElement {
+  const li = document.createElement('li');
+  li.classList.toggle('busy', a.busy);
+  const head = element('div', 'agent');
+  head.append(element('strong', '', PROGRAMS[a.client] ?? (a.client || msg('agent_unknown'))), element('span', '', a.when));
+  li.append(head);
+  if (a.folder) li.append(element('div', 'hint', msg('agent_folder', a.folder)));
+  if (a.run) {
+    const run = element('div', 'run', a.run);
+    run.title = msg('agent_run');
+    li.append(run);
+  }
+  li.append(...a.tabs.map(tabButton));
+  return li;
+}
+
+function element(tag: string, className: string, text = ''): HTMLElement {
+  const el = document.createElement(tag);
+  el.className = className;
+  el.textContent = text;
+  return el;
+}
+
+function tabButton(tab: Agent['tabs'][number]): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = tab.title;
+  button.addEventListener('click', () => void showTab(tab.id));
+  return button;
+}
+
+function ago(at: number): string {
+  const minutes = Math.floor((Date.now() - at) / 60_000);
+  if (minutes < 1) return msg('agent_now');
+  const format = new Intl.RelativeTimeFormat(document.documentElement.lang, { numeric: 'auto', style: 'short' });
+  return minutes < 60 ? format.format(-minutes, 'minute') : format.format(-Math.floor(minutes / 60), 'hour');
 }
 
 async function showTab(id: number): Promise<void> {
@@ -108,4 +157,5 @@ $<HTMLFormElement>('add').addEventListener('submit', (e) => {
 });
 $('host').addEventListener('input', () => $<HTMLInputElement>('host').setCustomValidity(''));
 chrome.storage.onChanged.addListener(() => void render());
+setInterval(() => void refreshAgents(), 1000);
 void render();
