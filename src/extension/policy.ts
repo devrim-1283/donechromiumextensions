@@ -2,14 +2,17 @@ export interface Settings {
   enabled: boolean;
   label: string;
   blockedHosts: string[];
+  /** The side panel may read and continue conversations of agents. */
+  chat: boolean;
 }
 interface Managed {
   allowedHosts?: string[];
   blockedHosts?: string[];
   disableEvaluate?: boolean;
+  disableChat?: boolean;
 }
 
-const DEFAULTS: Settings = { enabled: false, label: '', blockedHosts: [] };
+const DEFAULTS: Settings = { enabled: false, label: '', blockedHosts: [], chat: false };
 
 export async function settings(): Promise<Settings> {
   return (await chrome.storage.local.get({ ...DEFAULTS })) as unknown as Settings;
@@ -87,6 +90,10 @@ export async function assertUrl(url: string): Promise<void> {
 
 export async function assertEvaluate(): Promise<void> {
   if ((await managed()).disableEvaluate) throw new Error('Your organization turned off running JavaScript in pages.');
+}
+
+export async function chatAllowed(): Promise<boolean> {
+  return (await settings()).chat && !(await managed()).disableChat;
 }
 
 export function normalizeUrl(input: string): string {

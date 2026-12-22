@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import { chmod, cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -66,9 +66,16 @@ opencode, under mcp.servers in ~/.config/opencode/opencode.json:
 "chromium": ${JSON.stringify({ type: 'local', command })}`);
 }
 
+/** Without folders of a project or a package run, and without those that everyone can write to. */
+function safePath(): string {
+  const isSafe = (folder: string) => isAbsolute(folder) && !/node_modules|_npx/.test(folder) && existsSync(folder) && !(statSync(folder).mode & 0o002);
+  return [...new Set((process.env['PATH'] ?? '').split(delimiter))].filter(isSafe).join(delimiter);
+}
+
 function shellScript(node: string): string {
   const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
-  return `#!/bin/sh\nCHROMIUM_MCP_HOME=${quote(HOME_DIR)} exec ${quote(node)} ${quote(join(APP_DIR, 'cli.js'))} host\n`;
+  // Browsers start with a short PATH, in which the agents for the chat are not found.
+  return `#!/bin/sh\nPATH=${quote(safePath())} CHROMIUM_MCP_HOME=${quote(HOME_DIR)} exec ${quote(node)} ${quote(join(APP_DIR, 'cli.js'))} host\n`;
 }
 
 /** %~dp0 is the folder of the script, which avoids writing a home folder with special characters into it. */

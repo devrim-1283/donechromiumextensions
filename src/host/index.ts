@@ -1,4 +1,5 @@
 import { createServer, type Socket } from 'node:net';
+import { Chats } from './chat/index.ts';
 import { listenAt, removeFile } from '../shared/channel.ts';
 import { FrameReader, readLines, writeFrame } from '../shared/framing.ts';
 import type { BrowserInfo, ClientMessage, FromExtension, HostMessage, ToExtension } from '../shared/protocol.ts';
@@ -25,7 +26,9 @@ export function runHost(): void {
       toClient(socket, { t: 'res', id, ok: false, error: 'Request is larger than the 1 MB browser limit.' });
       return;
     }
-    toExtension({ ...(JSON.parse(line) as ClientMessage), client });
+    // Field by field, so that a program on the socket cannot pass for this host.
+    const { id, method, params, session } = JSON.parse(line) as ClientMessage;
+    toExtension({ t: 'req', id, method, params, session, client });
   };
 
   const server = createServer((socket) => {
@@ -53,8 +56,11 @@ export function runHost(): void {
     for (const socket of clients.values()) toClient(socket, { t: 'browser', browser: info });
   };
 
+  const chats = new Chats((event) => toExtension(event));
+
   const onExtension = (msg: FromExtension) => {
     if (msg.t === 'browser') return onBrowser(msg.browser);
+    if (msg.t === 'chat') return chats.handle(msg);
     const { client, ...res } = msg;
     const socket = clients.get(client);
     if (socket) toClient(socket, res);
@@ -62,7 +68,7 @@ export function runHost(): void {
 
   const shutdown = () => {
     if (file) removeFile(file);
-    process.exit(0);
+    void chats.close().finally(() => process.exit(0));
   };
 
   const reader = new FrameReader((msg) => onExtension(msg as FromExtension));

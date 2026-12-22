@@ -52,6 +52,15 @@ Sessions are kept by the extension, not by the agent. Every agent on the compute
 
 Screenshots are never written to disk. If the page looks the same as in the last picture, the agent gets one line of text instead of the picture again.
 
+## Conversations in the side panel
+
+The side panel can also show the conversations of Claude Code, opencode and Antigravity (`agy`) on this computer. You can read them next to the page, follow them live, send messages, use `/` commands and stop a turn. This is off until you turn it on in the panel.
+
+- Claude Code and opencode ask in the panel before they run a command, change a file or use another MCP server, also when their own settings allow it. Antigravity asks unless its own settings allow it. Every permission is for one time.
+- You cannot write into a Claude Code conversation while another window works in it. If it is only open there, that window does not show the new messages until you open the conversation again.
+- If you close the panel, a running turn goes on. If you turn conversations off, it stops.
+- Organizations can turn this off with the `disableChat` policy.
+
 ## Platforms
 
 All tests run on Linux and Windows for every change, and on macOS before a release.
@@ -97,7 +106,7 @@ agent ── stdio ── server ── Unix socket ── native host ── ex
 ```
 
 - `src/server`: MCP tools, bridge to browsers, installer, audit log
-- `src/host`: native messaging host, one per browser profile
+- `src/host`: native messaging host, one per browser profile, and the connection to the agents for conversations
 - `src/extension`: sessions, policy, debugger, tools, side panel
 - `src/agent`: code that runs in the page, in an isolated world
 

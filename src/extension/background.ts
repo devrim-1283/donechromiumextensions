@@ -1,8 +1,8 @@
-import { HOST_NAME, type BrowserInfo, type FromExtension, type Reply, type ToExtension } from '../shared/protocol.ts';
+import { HOST_NAME, type BrowserInfo, type ChatCommand, type ChatEvent, type FromExtension, type Reply, type ToExtension } from '../shared/protocol.ts';
 import { closeUnused } from './cleanup.ts';
 import { agents, attach, attachedTabs, clientGone, detachAll, dropClients, expectTab, forget, inUse, onDebuggerEvent, requestEnded, requestStarted } from './manager.ts';
 import { invoke } from './methods.ts';
-import { loadRules, offLimits, settings } from './policy.ts';
+import { chatAllowed, loadRules, offLimits, settings } from './policy.ts';
 import { addTab, forgetTabIds, listSessions, onTabRemoved, onTabUpdated, ownerOf, sessionFor } from './sessions.ts';
 
 let port: chrome.runtime.Port | undefined;
@@ -40,6 +40,7 @@ chrome.alarms.onAlarm.addListener(() => {
 });
 chrome.storage.onChanged.addListener((changes, area) => {
   void loadRules();
+  void chatAllowed().then((allowed) => allowed || post({ t: 'chat', op: 'off' }));
   if (area !== 'local') return;
   if (changes['enabled']) void toggle();
   else if (changes['label']) void announce();
@@ -154,7 +155,27 @@ async function openPort(): Promise<void> {
   if (port === opened) await status({ connected: true });
 }
 
+// Chat: passes messages between the side panels and the host. -------------
+
+const panels = new Set<chrome.runtime.Port>();
+chrome.runtime.onConnect.addListener((panel) => {
+  if (panel.name !== 'chat' || !panel.sender?.url?.startsWith(chrome.runtime.getURL(''))) return;
+  panels.add(panel);
+  panel.onMessage.addListener((msg: ChatCommand) => void onPanel(panel, msg));
+  panel.onDisconnect.addListener(() => {
+    panels.delete(panel);
+    if (!panels.size) post({ t: 'chat', op: 'idle' });
+  });
+});
+
+async function onPanel(panel: chrome.runtime.Port, msg: ChatCommand): Promise<void> {
+  if (!(await chatAllowed())) return;
+  if (port) return void post({ ...msg, t: 'chat' });
+  panel.postMessage({ t: 'chat', ev: 'list', agent: 'claude', chats: [], error: chrome.i18n.getMessage('chat_offline') } satisfies ChatEvent);
+}
+
 async function onHost(msg: ToExtension): Promise<void> {
+  if (msg.t === 'chat') return panels.forEach((p) => p.postMessage(msg));
   if (msg.t === 'client_gone') {
     await clientGone(msg.client, async (id) => {
       const s = (await listSessions()).find((x) => x.id === id);

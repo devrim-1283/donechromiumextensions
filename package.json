@@ -33,6 +33,7 @@
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@types/chrome": "^0.3.10",
     "@types/node": "^22.20.8",
+    "cross-spawn": "^8.0.0",
     "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "playwright-core": "^1.66.1",
