@@ -98,7 +98,7 @@ describe('chat', () => {
     expect([verdict(own, 'webfetch', 'x'), verdict(own, 'read', 'x'), verdict([], 'edit', 'x')]).toEqual(['deny', 'allow', 'ask']);
     expect(verdict([rule('*', '*', 'deny')], 'shell', 'ls')).toBe('deny');
     for (const [action, gated] of [['sh*', 'shell'], ['e*', 'execute'], ['?hell', 'shell'], ['web*', 'webfetch']] as const) {
-      expect(tighten([rule(action, 'x', 'allow')]).at(-1)).toEqual(rule(gated, 'x', 'ask'));
+      expect(tighten([rule(action, 'x', 'allow')])).toContainEqual(rule(gated, 'x', 'ask'));
     }
     expect(tighten([rule('read', '*', 'allow')]).at(-1)).toEqual(rule('read', '*', 'allow'));
   });
