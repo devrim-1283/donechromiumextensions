@@ -85,9 +85,6 @@
   "name_hint": {
     "message": "Helps agents pick the right profile when several are connected."
   },
-  "view_browser": {
-    "message": "Browser"
-  },
   "view_chat": {
     "message": "Conversations"
   },
@@ -163,6 +160,24 @@
     "message": "Open conversation"
   },
   "chat_offline": {
-    "message": "The browser is switched off for agents, or the local helper is missing. See the Browser tab."
+    "message": "The browser is switched off for agents, or the local helper is missing. See the settings."
+  },
+  "settings": {
+    "message": "Settings"
+  },
+  "chat_all": {
+    "message": "All conversations"
+  },
+  "none_title": {
+    "message": "No agent uses this tab"
+  },
+  "none_text": {
+    "message": "Ask an agent to open or use a page in this browser. When you look at its tab, the conversation is here."
+  },
+  "none_off": {
+    "message": "Turn this browser on for your agents in the settings."
+  },
+  "chat_is_off": {
+    "message": "Conversations are off. You can turn them on in the chat."
   }
 }

@@ -1,5 +1,5 @@
-import type { Agent, ChatAgent } from '../shared/protocol.ts';
-import { openChat, PROGRAMS, startChat } from './chat.ts';
+import type { Agent } from '../shared/protocol.ts';
+import { CLIENTS, element, pickChat, readAgents, startChat } from './chat.ts';
 import { settings } from './policy.ts';
 
 interface Status {
@@ -14,7 +14,7 @@ document.documentElement.lang = chrome.i18n.getUILanguage();
 for (const el of document.querySelectorAll<HTMLElement>('[data-i18n]')) el.textContent = msg(el.dataset['i18n']!);
 for (const el of document.querySelectorAll<HTMLElement>('[data-i18n-label]')) {
   el.setAttribute('aria-label', msg(el.dataset['i18nLabel']!));
-  if (!el.matches('ol')) el.setAttribute('placeholder', msg(el.dataset['i18nLabel']!));
+  if (el.matches('input, textarea')) el.setAttribute('placeholder', msg(el.dataset['i18nLabel']!));
 }
 $('host').setAttribute('aria-label', msg('add_label'));
 
@@ -80,14 +80,6 @@ async function renderBlockThis(blocked: string[]): Promise<void> {
   button.onclick = () => void setBlocked((list) => [...list, host]);
 }
 
-const CLIENTS: Record<string, { name: string; chat?: ChatAgent }> = {
-  'claude-code': { name: PROGRAMS.claude, chat: 'claude' },
-  opencode: { name: PROGRAMS.opencode, chat: 'opencode' },
-  'antigravity-client': { name: PROGRAMS.agy, chat: 'agy' },
-  'codex-mcp-client': { name: 'Codex' },
-};
-const readAgents = async (): Promise<Agent[]> => (await chrome.runtime.sendMessage('agents').catch(() => null)) ?? [];
-
 /** Only the agents: drawing the rest again would take the focus away from the user. */
 async function refreshAgents(): Promise<void> {
   if (!toggle.checked) return;
@@ -110,7 +102,7 @@ function renderAgents(agents: Agent[]): void {
 function agentRow(a: Agent & { when: string }): HTMLLIElement {
   const li = document.createElement('li');
   li.classList.toggle('busy', a.busy);
-  const head = element('div', 'agent');
+  const head = element('div', 'agent', '');
   head.append(element('strong', '', CLIENTS[a.client]?.name ?? (a.client || msg('agent_unknown'))), element('span', '', a.when));
   li.append(head);
   if (a.folder) li.append(element('div', 'hint', msg('agent_folder', a.folder)));
@@ -121,15 +113,8 @@ function agentRow(a: Agent & { when: string }): HTMLLIElement {
   }
   li.append(...a.tabs.map(tabButton));
   const chat = CLIENTS[a.client]?.chat;
-  if (chat && a.run) li.append(linkButton(msg('chat_open'), () => openChat({ agent: chat, id: a.run! })));
+  if (chat && a.run) li.append(linkButton(msg('chat_open'), () => void pickChat({ agent: chat, id: a.run! })));
   return li;
-}
-
-function element(tag: string, className: string, text = ''): HTMLElement {
-  const el = document.createElement(tag);
-  el.className = className;
-  el.textContent = text;
-  return el;
 }
 
 function tabButton(tab: Agent['tabs'][number]): HTMLButtonElement {

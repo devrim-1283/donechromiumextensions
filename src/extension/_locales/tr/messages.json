@@ -85,9 +85,6 @@
   "name_hint": {
     "message": "Birden çok profil bağlıyken ajanlar doğru olanı bu adla seçer."
   },
-  "view_browser": {
-    "message": "Tarayıcı"
-  },
   "view_chat": {
     "message": "Sohbetler"
   },
@@ -163,6 +160,24 @@
     "message": "Konuşmayı aç"
   },
   "chat_offline": {
-    "message": "Tarayıcı ajanlara kapalı ya da yerel yardımcı kurulu değil. Tarayıcı sekmesine bak."
+    "message": "Tarayıcı ajanlara kapalı ya da yerel yardımcı kurulu değil. Ayarlara bak."
+  },
+  "settings": {
+    "message": "Ayarlar"
+  },
+  "chat_all": {
+    "message": "Tüm konuşmalar"
+  },
+  "none_title": {
+    "message": "Bu sekmeyi kullanan ajan yok"
+  },
+  "none_text": {
+    "message": "Bir ajandan bu tarayıcıda bir sayfa açmasını ya da kullanmasını iste. Onun sekmesine geçtiğinde konuşması burada görünür."
+  },
+  "none_off": {
+    "message": "Ayarlardan bu tarayıcıyı ajanlarına aç."
+  },
+  "chat_is_off": {
+    "message": "Sohbetler kapalı. Sohbet ekranından açabilirsin."
   }
 }

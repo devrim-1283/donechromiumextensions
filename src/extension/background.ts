@@ -3,7 +3,7 @@ import { closeUnused } from './cleanup.ts';
 import { agents, attach, attachedTabs, clientGone, detachAll, dropClients, expectTab, forget, inUse, onDebuggerEvent, requestEnded, requestStarted } from './manager.ts';
 import { invoke } from './methods.ts';
 import { chatAllowed, loadRules, offLimits, settings } from './policy.ts';
-import { addTab, forgetTabIds, listSessions, onTabRemoved, onTabUpdated, ownerOf, sessionFor } from './sessions.ts';
+import { addTab, continueRun, forgetTabIds, listSessions, onTabRemoved, onTabUpdated, ownerOf, sessionFor, userOf } from './sessions.ts';
 
 let port: chrome.runtime.Port | undefined;
 
@@ -27,8 +27,9 @@ chrome.tabs.onActivated.addListener(({ windowId, tabId }) => {
   shown.set(windowId, [shown.get(windowId)?.[1], tabId]);
 });
 // Only the panel asks.
-chrome.runtime.onMessage.addListener((_msg, _sender, reply) => {
-  void agents().then(reply, () => reply([]));
+chrome.runtime.onMessage.addListener((msg: 'agents' | { userOf: number }, _sender, reply) => {
+  if (msg === 'agents') void agents().then(reply, () => reply([]));
+  else void userOf(msg.userOf).then(reply, () => reply(null));
   return true;
 });
 chrome.runtime.onStartup.addListener(() => void forgetTabIds().then(connect));
@@ -190,6 +191,7 @@ async function onHost(msg: ToExtension): Promise<void> {
     if (port === asked) post({ t: 'res', client, id, ...res });
   };
   try {
+    await continueRun(session, (id) => !inUse(id));
     requestStarted(client, (await sessionFor(session)).id, session);
     const result = await invoke(session, method, params);
     answer({ ok: true, result });

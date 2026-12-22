@@ -46,7 +46,7 @@ Sessions are kept by the extension, not by the agent. Every agent on the compute
 
 - `sessions list` shows them. `sessions resume` brings one back and reopens missing tabs.
 - Several agents can use one session at the same time. Each has its own current tab, and each reply starts with what the others did meanwhile.
-- A click on the toolbar icon opens a side panel. It lists every agent that uses this browser: program, folder, conversation id, last request and tabs. Claude Code, opencode and Antigravity (`agy`) give their conversation id; other programs appear with name and folder.
+- A click on the toolbar icon opens a side panel. Its settings list every agent that uses this browser: program, folder, conversation id, last request and tabs. Claude Code, opencode and Antigravity (`agy`) give their conversation id; other programs appear with name and folder.
 - Tabs do not pile up. Opening a page that the session already has open goes to that tab. A tab an agent opened and did not use for 10 minutes is closed, except its current one. After an agent leaves, its tabs stay for 1 to 10 minutes, or 60 if it saved the session; `resume` opens them again. Your own tabs and the tab on screen are never closed.
 - `sessions save` stores a note for whoever continues.
 
@@ -54,8 +54,9 @@ Screenshots are never written to disk. If the page looks the same as in the last
 
 ## Conversations in the side panel
 
-The side panel can also show the conversations of Claude Code, opencode and Antigravity (`agy`) on this computer. You can read them next to the page, follow them live, send messages, use `/` commands and stop a turn. This is off until you turn it on in the panel.
+The side panel shows the conversation of the agent that works in the tab you look at: Claude Code, opencode or Antigravity (`agy`). Go to another agent's tab and its conversation is there. You can follow it live, send messages, use `/` commands and stop a turn. This is off until you turn it on in the panel. Everything else, also the list of all conversations on this computer, is in the settings of the panel.
 
+- A conversation goes on in its own tabs, also when it comes back later.
 - Claude Code and opencode ask in the panel before they run a command, change a file or use another MCP server, also when their own settings allow it. Antigravity asks unless its own settings allow it. Every permission is for one time.
 - You cannot write into a Claude Code conversation while another window works in it. If it is only open there, that window does not show the new messages until you open the conversation again.
 - If you close the panel, a running turn goes on. If you turn conversations off, it stops.
