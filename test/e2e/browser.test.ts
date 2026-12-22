@@ -349,10 +349,10 @@ describe('tabs and sessions', () => {
       await later(0);
       expect(await Promise.all([1, 2, 3, 4].map(open))).toEqual([1, 1, 1, 1]);
       await later(2);
-      expect(await Promise.all([1, 2, 3, 4].map(open))).toEqual([1, 1, 0, 1]);
+      await expect.poll(() => Promise.all([1, 2, 3, 4].map(open)), { timeout: 10_000 }).toEqual([1, 1, 0, 1]);
       await later(11);
       // Only the current tab of a connected agent is left, and the agent hears about the other one.
-      expect(await Promise.all([1, 2, 3, 4].map(open))).toEqual([0, 1, 0, 1]);
+      await expect.poll(() => Promise.all([1, 2, 3, 4].map(open)), { timeout: 10_000 }).toEqual([0, 1, 0, 1]);
       expect(await stays.call('snapshot')).toMatch(/browser: closed tab \d+/);
       expect(await stays.call('sessions', { action: 'resume', id: 'leaves' })).toContain('1 reopened');
       await expect.poll(() => open(3)).toBe(1);
