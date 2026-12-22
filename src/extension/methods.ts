@@ -70,11 +70,14 @@ const tabActions: Record<string, Method<TabsParams>> = {
   },
   open: async (ctx, p) => {
     if (p.url) await assertUrl(normalizeUrl(p.url));
+    const same = p.url && (await alreadyOpen(ctx, normalizeUrl(p.url)));
+    if (same) return { text: `Already open, so no new tab was made.\n${(await tabActions['select']!(ctx, { action: 'select', tab: same, focus: p.focus })).text}` };
     const info = await ctx.open();
     if (p.focus) await bringToFront(info.id!);
     const tab = await ctx.tab(info.id);
     if (!p.url) return { text: `Opened empty tab ${tab.id}.` };
-    return navigate(ctx, { url: p.url, tab: tab.id });
+    const reply = await navigate(ctx, { url: p.url, tab: tab.id });
+    return { ...reply, text: tooMany(ctx) + reply.text };
   },
   select: async (ctx, p) => {
     if (p.tab === undefined) throw new Error('select needs a tab id.');
@@ -99,6 +102,19 @@ const tabActions: Record<string, Method<TabsParams>> = {
   back: (ctx, p) => move(ctx, p, (tab) => step(tab, -1)),
   forward: (ctx, p) => move(ctx, p, (tab) => step(tab, 1)),
 };
+
+const live = (ctx: Context) => ctx.session.tabs.filter((t) => t.own && t.tabId !== undefined);
+
+async function alreadyOpen(ctx: Context, url: string): Promise<number | undefined> {
+  const open = await Promise.all(live(ctx).map((t) => chrome.tabs.get(t.tabId!).catch(() => null)));
+  return open.find((t) => t?.url === url)?.id;
+}
+
+const MANY_TABS = 4;
+function tooMany(ctx: Context): string {
+  const count = live(ctx).length;
+  return count > MANY_TABS ? `This session now has ${count} tabs. Close the ones you no longer need, or use navigate to reuse one.\n` : '';
+}
 
 async function bringToFront(tabId: number): Promise<void> {
   const info = await chrome.tabs.update(tabId, { active: true });
@@ -549,6 +565,7 @@ const sessionActions: Record<string, Method<SessionParams>> = {
     };
   },
   save: async (ctx, p) => {
+    ctx.session.saved = true;
     if (p.name) ctx.session.name = p.name;
     if (p.note !== undefined) ctx.session.note = p.note;
     await sessions.flush();

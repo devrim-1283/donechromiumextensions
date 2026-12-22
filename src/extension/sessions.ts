@@ -8,6 +8,8 @@ export interface SavedTab {
   /** Opened by the session, as opposed to a tab the user already had. */
   own: boolean;
   opener?: number;
+  /** When an agent last worked in it. */
+  used?: number;
 }
 export interface Session {
   id: string;
@@ -16,6 +18,8 @@ export interface Session {
   used: number;
   color: chrome.tabGroups.TabGroup['color'];
   note?: string;
+  /** Saved for someone to continue. */
+  saved?: boolean;
   tabs: SavedTab[];
   current?: number;
   actions: Action[];
@@ -104,6 +108,13 @@ export async function newsFor(ref: SessionRef): Promise<Action[]> {
   return news;
 }
 
+export const allSessions = async (): Promise<Session[]> => Object.values(await all());
+
+/** The current tab of the session and of every program in it. */
+export async function currentTabs(s: Session): Promise<(number | undefined)[]> {
+  return [s.current, ...Object.values(await seats()).filter((x) => x.session === s.id).map((x) => x.current)];
+}
+
 export async function listSessions(): Promise<Session[]> {
   return Object.values(await all()).filter((s) => s.tabs.length || s.note).sort((a, b) => b.used - a.used);
 }
@@ -139,7 +150,7 @@ export const changed = persist;
 
 export async function addTab(s: Session, tab: chrome.tabs.Tab, own: boolean, opener?: number): Promise<void> {
   if (tab.id === undefined || s.tabs.some((t) => t.tabId === tab.id)) return;
-  s.tabs.push({ tabId: tab.id, url: tab.pendingUrl ?? tab.url ?? '', title: tab.title ?? '', own, opener });
+  s.tabs.push({ tabId: tab.id, url: tab.pendingUrl ?? tab.url ?? '', title: tab.title ?? '', own, opener, used: Date.now() });
   persist();
   if (own) await group(s, tab);
 }

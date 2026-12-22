@@ -1,4 +1,5 @@
 import { HOST_NAME, type BrowserInfo, type FromExtension, type ToExtension } from '../shared/protocol.ts';
+import { closeUnused } from './cleanup.ts';
 import { agents, attach, attachedTabs, clientGone, detachAll, dropClients, expectTab, forget, inUse, onDebuggerEvent, requestEnded, requestStarted } from './manager.ts';
 import { invoke } from './methods.ts';
 import { loadRules, settings } from './policy.ts';
@@ -32,7 +33,10 @@ chrome.runtime.onMessage.addListener((_msg, _sender, reply) => {
 });
 chrome.runtime.onStartup.addListener(() => void forgetTabIds().then(connect));
 chrome.runtime.onInstalled.addListener(() => void connect());
-chrome.alarms.onAlarm.addListener(() => void connect());
+chrome.alarms.onAlarm.addListener(() => {
+  void connect();
+  void closeUnused();
+});
 chrome.storage.onChanged.addListener((changes, area) => {
   void loadRules();
   if (area !== 'local') return;

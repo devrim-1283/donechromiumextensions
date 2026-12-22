@@ -47,7 +47,7 @@ export const TOOLS = {
   tabs: {
     title: 'Tabs',
     description:
-      'List, open, select, close, reload or move through tabs. "open" makes a tab in this session\'s tab group. "select" makes a tab current; use it on a tab the user already has open to start working there, with focus:true to also bring it to the front. The list shows which tab opened which.',
+      'List, open, select, close, reload or move through tabs. "open" makes a tab in this session\'s tab group; to go to another page, navigate in the tab you have instead. "select" makes a tab current; use it on a tab the user already has open to start working there, with focus:true to also bring it to the front. The list shows which tab opened which.',
     schema: {
       action: z.enum(['list', 'open', 'select', 'close', 'reload', 'back', 'forward']),
       url: z.string().optional().describe('open: address to load.'),
@@ -194,6 +194,8 @@ export const INSTRUCTIONS = `Drives the user's own Chromium browser, with their 
 
 Working well:
 - navigate returns a snapshot. Act from its refs. After act, read the reported changes instead of taking another snapshot.
+- Work in one tab: navigate reuses it. Open another only when you need both pages at once, and close it when done. Tabs nobody uses are closed after a while.
+- Call these tools directly. A script that starts this server itself gets a new session and a new tab each time.
 - Batch predictable steps in one act call. Target by text when you know the label.
 - Use screenshot for layout, images, canvas and charts. Use snapshot for text and controls.
 - When something misbehaves, check console and network first.

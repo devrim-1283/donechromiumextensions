@@ -103,6 +103,7 @@ export class Context {
     const info = await chrome.tabs.get(tabId).catch(() => null);
     if (!info) throw new Error(`Tab ${tabId} is closed. Use tabs list.`);
     await this.claim(info);
+    this.touch(tabId);
     await assertUrl(info.url ?? '');
     const tab = await attach(tabId);
     if (tab.crashed) throw new Error(CRASHED);
@@ -127,6 +128,11 @@ export class Context {
       await blank(info.id!);
       return attach(info.id!);
     }
+  }
+
+  private touch(tabId: number): void {
+    const saved = this.session.tabs.find((t) => t.tabId === tabId);
+    if (saved) saved.used = Date.now();
   }
 
   async claim(info: chrome.tabs.Tab, force = false): Promise<void> {
@@ -189,6 +195,7 @@ export const dropClients = () => clients.clear();
 /** Programs connected to a session, without the one that asks. */
 export const usersOf = (session: string, except?: SessionRef) =>
   [...clients.values()].filter((c) => c.session === session && c.ref.id !== except?.id).map((c) => c.ref.client ?? 'another program');
+export const isBusy = (session: string) => [...clients.values()].some((c) => c.session === session && c.running > 0);
 export const inUse = (session: string) => usersOf(session).length > 0;
 
 export async function clientGone(client: number, tabsOf: (id: string) => Promise<number[]>): Promise<void> {

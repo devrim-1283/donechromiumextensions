@@ -312,6 +312,46 @@ describe('tabs and sessions', () => {
     expect(await codex.call('tabs', { action: 'close' })).toContain('Closed tab');
     await codex.client.close();
   });
+  it('opens a page once, and closes tabs that nobody uses', async () => {
+    const page = (n: number) => `${site.url}/second.html?unused=${n}`;
+    const open = async (n: number) => rig.context.pages().filter((p) => p.url() === page(n)).length;
+    const later = async (minutes: number) => {
+      await (await rig.worker()).evaluate((ms) => {
+        const g = globalThis as unknown as { realNow?: () => number };
+        const real = (g.realNow ??= Date.now.bind(Date));
+        Date.now = () => real() + ms;
+        return chrome.alarms.create('test', { delayInMinutes: 0.001 });
+      }, minutes * 60_000);
+      await new Promise((r) => setTimeout(r, 1500));
+    };
+    const stays = await rig.client('stays');
+    await stays.call('tabs', { action: 'open', url: page(1) });
+    await stays.call('tabs', { action: 'open', url: page(2) });
+    expect(await stays.call('tabs', { action: 'open', url: page(2) })).toContain('Already open');
+    expect(await open(2)).toBe(1);
+    const leaves = await rig.client('leaves');
+    await leaves.call('navigate', { url: page(3) });
+    await leaves.client.close();
+    const saves = await rig.client('saves');
+    await saves.call('navigate', { url: page(4) });
+    await saves.call('sessions', { action: 'save', note: 'half done' });
+    await saves.client.close();
+    try {
+      await later(0);
+      expect(await Promise.all([1, 2, 3, 4].map(open))).toEqual([1, 1, 1, 1]);
+      await later(2);
+      expect(await Promise.all([1, 2, 3, 4].map(open))).toEqual([1, 1, 0, 1]);
+      await later(11);
+      // Only the current tab of a connected agent is left, and the agent hears about the other one.
+      expect(await Promise.all([1, 2, 3, 4].map(open))).toEqual([0, 1, 0, 1]);
+      expect(await stays.call('snapshot')).toMatch(/browser: closed tab \d+/);
+      expect(await stays.call('sessions', { action: 'resume', id: 'leaves' })).toContain('1 reopened');
+      await expect.poll(() => open(3)).toBe(1);
+    } finally {
+      await later(0);
+      await stays.client.close();
+    }
+  });
   it('shows in the popup which agent works where', async () => {
     const claude = await rig.client('claude run', 'claude-code', { CLAUDE_CODE_SESSION_ID: 'claude-session-1' });
     const opencode = await rig.client('opencode run', 'opencode');

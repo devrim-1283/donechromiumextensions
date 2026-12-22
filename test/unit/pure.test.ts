@@ -7,6 +7,7 @@ import { FrameReader, readLines, writeFrame } from '../../src/shared/framing.ts'
 import { redact } from '../../src/server/audit.ts';
 import { runOf, timeoutFor } from '../../src/server/serve.ts';
 import { checkUploadPath } from '../../src/server/upload.ts';
+import { idleLimit } from '../../src/extension/cleanup.ts';
 import { interpolate } from '../../src/extension/actions.ts';
 import { matcher } from '../../src/extension/console.ts';
 import { parseChord } from '../../src/extension/keys.ts';
@@ -25,6 +26,17 @@ describe('runOf', () => {
   });
   it('does not take the id of the Claude Code that started another program', () => {
     expect(runOf('codex-mcp-client', undefined, env)).toBeUndefined();
+  });
+});
+
+describe('idleLimit', () => {
+  const min = 60_000;
+  const limit = (workedFor: number, connected = false, saved = false) => idleLimit({ created: 0, used: workedFor * min, saved }, connected) / min;
+  it('gives short visits little time and real work more', () => {
+    expect([limit(0.1), limit(5), limit(90)]).toEqual([1, 5, 10]);
+  });
+  it('waits longest for work that was saved for someone', () => {
+    expect([limit(0.1, true), limit(0.1, false, true)]).toEqual([10, 60]);
   });
 });
 
