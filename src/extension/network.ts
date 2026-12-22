@@ -62,9 +62,10 @@ const HIDDEN = '<hidden>';
 export function hidePasswords(body: string): string {
   if (!PASSWORD.test(decode(body))) return body;
   const masked = mask(body);
-  const rest = decode(masked).replace(/"[^"]*"\s*:\s*"<hidden>"|[^=&\s]+=<hidden>|name="[^"]*"(?=\r?\n\r?\n<hidden>)/g, '');
+  const rest = decode(masked).replace(/"[^"]*"\s*:\s*"<hidden>"|[\w.[\]%+-]+=<hidden>|name="[^"]*"(?=\r?\n\r?\n<hidden>)/g, '');
   return PASSWORD.test(rest) ? '<hidden, because it mentions a password>' : masked;
 }
+const FIELD = /^[\w.[\]%+-]+=[^\s<>{}]*$/;
 function mask(body: string): string {
   try {
     return JSON.stringify(JSON.parse(body, (key, value: unknown) => (PASSWORD.test(key) ? HIDDEN : value)), null, 1);
@@ -73,7 +74,9 @@ function mask(body: string): string {
   }
   const boundary = /^--(\S+)\r?\n/.exec(body)?.[1];
   if (boundary) return body.split(`--${boundary}`).map(hidePart).join(`--${boundary}`);
-  return body.split('&').map(hideField).join('&');
+  // Anything that is not clearly a form stays as it is, and is then hidden as a whole.
+  const fields = body.split('&');
+  return fields.every((f) => FIELD.test(f)) ? fields.map(hideField).join('&') : body;
 }
 const hidePart = (part: string) => (PASSWORD.test(part.split(/\r?\n\r?\n/, 1)[0]!) ? part.replace(/(\r?\n\r?\n)[^]*$/, `$1${HIDDEN}\r\n`) : part);
 function hideField(field: string): string {

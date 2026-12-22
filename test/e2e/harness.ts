@@ -79,7 +79,8 @@ export class Rig {
     // Playwright dismisses dialogs unless something listens for them.
     this.context.on('dialog', () => undefined);
     await this.developerMode();
-    if (enable) await this.setSettings({ enabled: true });
+    // A new profile has no rules yet, and the browser can need a minute to say so.
+    await this.setSettings({ policy: {}, ...(enable && { enabled: true }) });
   }
 
   /** As for a real user with an unpacked extension; without it the browser refuses to reload one. */

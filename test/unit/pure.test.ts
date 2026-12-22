@@ -67,6 +67,10 @@ describe('hidePasswords', () => {
     ['data=my+password+is+hunter2'],
     ['{"Name":"password","Values":["hunter2"]}'],
     ['[["password","hunter2"]]'],
+    ['<login><user>ada</user><password>hunter2</password></login>'],
+    ['mutation{login(password:"hunter2"){token}}'],
+    ['user:ada;password:hunter2'],
+    ['<a b=c&password=hunter2'],
     ['<login user="ada" password="hunter2"/>'],
   ])('hides them in %s', (body) => expect(hidePasswords(body)).not.toContain('hunter2'));
   it('leaves the rest readable', () => {
