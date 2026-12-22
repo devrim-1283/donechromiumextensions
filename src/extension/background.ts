@@ -1,8 +1,8 @@
-import { HOST_NAME, type BrowserInfo, type FromExtension, type ToExtension } from '../shared/protocol.ts';
+import { HOST_NAME, type BrowserInfo, type FromExtension, type Reply, type ToExtension } from '../shared/protocol.ts';
 import { closeUnused } from './cleanup.ts';
 import { agents, attach, attachedTabs, clientGone, detachAll, dropClients, expectTab, forget, inUse, onDebuggerEvent, requestEnded, requestStarted } from './manager.ts';
 import { invoke } from './methods.ts';
-import { loadRules, settings } from './policy.ts';
+import { loadRules, offLimits, settings } from './policy.ts';
 import { addTab, forgetTabIds, listSessions, onTabRemoved, onTabUpdated, ownerOf, sessionFor } from './sessions.ts';
 
 let port: chrome.runtime.Port | undefined;
@@ -52,6 +52,8 @@ void connect();
  */
 async function adopt(sourceId: number, tabId: number): Promise<void> {
   const owner = await ownerOf(sourceId);
+  const opened = await chrome.tabs.get(tabId);
+  if (offLimits(opened.url || opened.pendingUrl)) return;
   if (!owner || !inUse(owner.id) || (await ownerOf(tabId))) return;
   // Follow only while Claude is attached, not when the user browses on in a session tab.
   if (!(await attachedTabs()).some((t) => t.id === sourceId)) return;
@@ -138,7 +140,8 @@ async function openPort(): Promise<void> {
     setTimeout(() => void connect(), 2000);
   });
   await announce();
-  await status({ connected: true });
+  // The helper can be gone again by now, and has then reported why.
+  if (port === opened) await status({ connected: true });
 }
 
 async function onHost(msg: ToExtension): Promise<void> {
@@ -150,14 +153,20 @@ async function onHost(msg: ToExtension): Promise<void> {
     return;
   }
   const { client, id, session, method, params } = msg;
+  // After a reconnect the same client number means another program.
+  const asked = port;
+  const answer = (res: { ok: boolean; result?: Reply; error?: string }) => {
+    if (port === asked) post({ t: 'res', client, id, ...res });
+  };
   try {
     requestStarted(client, (await sessionFor(session)).id, session);
     const result = await invoke(session, method, params);
-    post({ t: 'res', client, id, ok: true, result });
+    answer({ ok: true, result });
   } catch (e) {
-    post({ t: 'res', client, id, ok: false, error: friendly(e) });
+    answer({ ok: false, error: friendly(e) });
   } finally {
-    requestEnded(client, (await sessionFor(session)).id);
+    const now = (await sessionFor(session)).id;
+    if (port === asked) requestEnded(client, now);
   }
 }
 

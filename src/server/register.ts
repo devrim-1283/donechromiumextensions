@@ -55,7 +55,9 @@ export function folderTarget(name: string, dir: string): Target {
 function registryTarget(name: string, vendor: string): Target {
   const key = `HKCU\\Software\\${vendor}\\NativeMessagingHosts\\${HOST_NAME}`;
   const file = join(HOME_DIR, `${HOST_NAME}.json`);
-  const reg = (...args: string[]) => execFileSync('reg.exe', args, { stdio: 'pipe', windowsHide: true });
+  // By full path, because Windows looks in the current folder first.
+  const program = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'reg.exe');
+  const reg = (...args: string[]) => execFileSync(program, args, { stdio: 'pipe', windowsHide: true });
   const has = () => {
     try {
       reg('query', key, '/ve');

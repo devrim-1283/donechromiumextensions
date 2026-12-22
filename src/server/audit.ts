@@ -3,10 +3,10 @@ import { join } from 'node:path';
 import { AUDIT_DIR } from '../shared/paths.ts';
 
 /** Typed text, scripts and file contents stay out of the log. */
-const SECRET_KEYS = new Set(['value', 'text', 'expression', 'data', 'note', 'prompt_text', 'query']);
+const SECRET_KEYS = new Set(['value', 'text', 'expression', 'data', 'note', 'prompt_text', 'query', 'keys']);
 
 export function redact(input: unknown, key = ''): unknown {
-  if (Array.isArray(input)) return input.map((v) => redact(v));
+  if (Array.isArray(input)) return input.map((v) => redact(v, key));
   if (input && typeof input === 'object') {
     return Object.fromEntries(Object.entries(input).map(([k, v]) => [k, redact(v, k)]));
   }

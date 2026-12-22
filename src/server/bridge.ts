@@ -34,7 +34,10 @@ class HostLink {
   ) {
     readLines(socket, (line) => this.onMessage(JSON.parse(line) as HostMessage));
     socket.on('close', () => {
-      for (const p of this.pending.values()) p.reject(new Error('The browser disconnected during this call.'));
+      for (const p of this.pending.values()) {
+        clearTimeout(p.timer);
+        p.reject(new Error('The browser disconnected during this call.'));
+      }
       this.pending.clear();
       onClose();
     });
@@ -65,7 +68,11 @@ class HostLink {
   }
 }
 
+/** One conversation of the program behind this server. */
+export type Caller = Pick<Bridge, 'session' | 'call' | 'browsers' | 'select'>;
+
 export class Bridge {
+  private opening = new Map<string, Promise<void>>();
   private links = new Map<string, HostLink>();
   private nextId = 1;
   private selected = process.env['CHROMIUM_MCP_BROWSER'];
@@ -91,9 +98,20 @@ export class Bridge {
     return found[0]!.browser!;
   }
 
-  async call(method: string, params: Record<string, unknown>, opts: CallOptions = {}): Promise<Reply> {
+  /** The same connection, for one conversation: several can call at the same time. */
+  as(run: string | undefined): Caller {
+    const session = { ...this.session, run };
+    return {
+      session,
+      call: (method, params, opts) => this.call(method, params, opts, session),
+      browsers: () => this.browsers(),
+      select: (query) => this.select(query),
+    };
+  }
+
+  async call(method: string, params: Record<string, unknown>, opts: CallOptions = {}, session = this.session): Promise<Reply> {
     const link = await this.link();
-    const req: Request = { t: 'req', id: this.nextId++, method, params, session: this.session };
+    const req: Request = { t: 'req', id: this.nextId++, method, params, session };
     return link.send(req, opts.timeoutMs ?? 60_000);
   }
 
@@ -138,17 +156,20 @@ export class Bridge {
     } catch {
       return;
     }
-    await Promise.all(files.filter((f) => !this.links.has(f)).map((f) => this.open(f)));
+    await Promise.all(files.filter((f) => !this.links.has(f)).map((f) => this.openOnce(f)));
+  }
+
+  /** Calls that start together share one connection. */
+  private openOnce(file: string): Promise<void> {
+    const running = this.opening.get(file) ?? this.open(file).finally(() => this.opening.delete(file));
+    this.opening.set(file, running);
+    return running;
   }
 
   private open(file: string): Promise<void> {
     const path = join(RUN_DIR, file);
-    let address: string;
-    try {
-      address = addressOf(path);
-    } catch {
-      return Promise.resolve();
-    }
+    const address = addressOf(path);
+    if (!address) return Promise.resolve();
     return new Promise((resolve) => {
       const socket = connect(address);
       socket.once('error', (e: NodeJS.ErrnoException) => {

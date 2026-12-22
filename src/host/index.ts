@@ -32,7 +32,14 @@ export function runHost(): void {
     const client = nextClient++;
     clients.set(client, socket);
     if (browser) toClient(socket, { t: 'browser', browser });
-    readLines(socket, (line) => onClientLine(client, socket, line));
+    readLines(socket, (line) => {
+      try {
+        onClientLine(client, socket, line);
+      } catch {
+        // Not one of our servers.
+        socket.destroy();
+      }
+    });
     socket.on('error', () => socket.destroy());
     socket.on('close', () => {
       clients.delete(client);

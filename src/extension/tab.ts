@@ -109,7 +109,9 @@ export class Tab {
 
   async send<T = unknown>(method: string, params: object = {}, sessionId?: string): Promise<T> {
     const target = sessionId ? { tabId: this.id, sessionId } : { tabId: this.id };
-    return (await chrome.debugger.sendCommand(target, method, params as Record<string, unknown>)) as T;
+    const work = chrome.debugger.sendCommand(target, method, params as Record<string, unknown>) as Promise<T>;
+    // Scripts have limits of their own. Anything else that hangs would block the tab for good.
+    return method.startsWith('Runtime.') ? work : within(work, SEND_MS, `The browser did not answer ${method}.`);
   }
 
   /** Rejects as soon as a dialog opens or the page crashes, because the page stops answering then. */
@@ -373,6 +375,7 @@ export const dialogText = (d: Dialog) =>
 
 const isGoneContext = (e: unknown) => /Cannot find context|context was destroyed|uniqueContextId/i.test(String((e as Error)?.message ?? e));
 
+const SEND_MS = 45_000;
 const BUSY_MS = 20_000;
 const FROZEN = `The page's own script has kept it busy for ${BUSY_MS / 1000} s. Wait, or stop it with tabs reload.`;
 

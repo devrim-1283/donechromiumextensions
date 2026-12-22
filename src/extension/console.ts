@@ -1,5 +1,5 @@
 import { offLimits } from './policy.ts';
-import type { Tab } from './tab.ts';
+import { within, type Tab } from './tab.ts';
 
 export interface RemoteObject {
   type: string;
@@ -153,7 +153,7 @@ export function brief(o: RemoteObject): string {
  * Runs in the page. Serializes what JSON.stringify cannot: cycles, DOM nodes,
  * Maps, Sets, errors and functions, with limits on depth and width.
  */
-export const SERIALIZE = `function () {
+export const SERIALIZE = `function (skipGetters) {
   const seen = new Set();
   const special = (v) => {
     if (typeof v === 'function') return '[Function ' + (v.name || 'anonymous') + ']';
@@ -181,7 +181,10 @@ export const SERIALIZE = `function () {
     const own = Object.keys(v);
     const keys = own.length ? own : (Object.getPrototypeOf(v) === Object.prototype ? [] : Object.keys(Object.getPrototypeOf(v) || {}));
     for (const k of keys.slice(0, 100)) {
-      try { out[k] = walk(v[k], d + 1); } catch (e) { out[k] = '[' + e + ']'; }
+      try {
+        const own = skipGetters && Object.getOwnPropertyDescriptor(v, k);
+        out[k] = own && own.get ? '[Getter]' : walk(v[k], d + 1);
+      } catch (e) { out[k] = '[' + e + ']'; }
     }
     if (keys.length > 100) out['…'] = keys.length - 100 + ' more keys';
     return out;
@@ -205,7 +208,7 @@ export const SERIALIZE = `function () {
 
 /** Objects are expanded when read, not when logged, so noisy pages cost nothing. */
 export async function render(tab: Tab, e: ConsoleEntry): Promise<string> {
-  const parts = await Promise.all(e.args.map((a) => expand(tab, a, e.sessionId)));
+  const parts = await Promise.all(e.args.map((a) => expand(tab, a, e.sessionId, true)));
   const text = (parts.length ? parts.join(' ') : e.text).slice(0, 4000);
   const time = new Date(e.time).toISOString().slice(11, 23);
   const repeat = e.repeat > 1 ? ` (x${e.repeat})` : '';
@@ -214,18 +217,20 @@ export async function render(tab: Tab, e: ConsoleEntry): Promise<string> {
   return `#${e.n} ${time} ${e.level}${repeat}: ${text}${source}${stack}`;
 }
 
-export async function expand(tab: Tab, o: RemoteObject, sessionId?: string): Promise<string> {
+/** Reading the console must not run code of the page, so getters of logged objects are only named. */
+export async function expand(tab: Tab, o: RemoteObject, sessionId?: string, skipGetters = false): Promise<string> {
   if (!o.objectId) return brief(o);
   try {
-    const r = await tab.send<{ result: RemoteObject }>(
+    const work = tab.send<{ result: RemoteObject }>(
       'Runtime.callFunctionOn',
-      { objectId: o.objectId, functionDeclaration: SERIALIZE, returnByValue: true },
+      { objectId: o.objectId, functionDeclaration: SERIALIZE, arguments: [{ value: skipGetters }], returnByValue: true },
       sessionId,
     );
+    const r = await tab.guarded(within(work, 5000, 'busy'));
     const text = String(r.result.value ?? brief(o));
     return text.length < 100 ? text.replace(/\s*\n\s*/g, ' ') : text;
   } catch {
-    // The page navigated and took the object with it.
+    // The page navigated and took the object with it, or it is busy.
     return brief(o);
   }
 }

@@ -1,7 +1,7 @@
 import type { Target } from '../agent/index.ts';
 import { modifierBits, parseChord, type Chord } from './keys.ts';
 import { existsAnywhere, frameOffset, locate } from './page.ts';
-import { assertUrl, normalizeUrl } from './policy.ts';
+import { assertUrl, normalizeUrl, offLimits } from './policy.ts';
 import { settle, sleep, type Tab } from './tab.ts';
 
 export interface Step extends Target {
@@ -252,7 +252,8 @@ async function waitUntil(tab: Tab, s: Step, limit: number): Promise<boolean> {
 
 async function isThere(tab: Tab, s: Step): Promise<boolean> {
   if (!s.url) return existsAnywhere(tab, targetOf(s));
-  return Boolean((await chrome.tabs.get(tab.id)).url?.includes(s.url));
+  const { url } = await chrome.tabs.get(tab.id);
+  return !offLimits(url) && Boolean(url?.includes(s.url));
 }
 
 const extract: Action = async (tab, s, vars) => {

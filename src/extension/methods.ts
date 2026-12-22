@@ -8,7 +8,7 @@ import { resize, type ResizeParams } from './emulate.ts';
 import { attach, Context, inUse, tabsArrived, usersOf } from './manager.ts';
 import { details, line } from './network.ts';
 import { diff, limitLines, locate, outline } from './page.ts';
-import { assertEvaluate, assertUrl, loadRules, normalizeUrl, offLimits } from './policy.ts';
+import { assertEvaluate, assertUrl, loadRules, cannotOpen, normalizeUrl, offLimits } from './policy.ts';
 import * as sessions from './sessions.ts';
 import { DialogOpenError, dialogText, settle, within, type Tab } from './tab.ts';
 
@@ -51,7 +51,7 @@ const tabActions: Record<string, Method<TabsParams>> = {
   list: async (ctx, p) => {
     const { session } = ctx;
     const q = p.query?.toLowerCase() ?? '';
-    const all = (await chrome.tabs.query({})).filter((t) => `${t.title} ${t.url}`.toLowerCase().includes(q));
+    const all = (await chrome.tabs.query({})).filter((t) => pageName(t.title, t.url, Infinity).toLowerCase().includes(q));
     const mine = new Map(session.tabs.map((t) => [t.tabId, t]));
     const show = (t: chrome.tabs.Tab) => {
       const opener = mine.get(t.id)?.opener;
@@ -106,8 +106,9 @@ const tabActions: Record<string, Method<TabsParams>> = {
 const live = (ctx: Context) => ctx.session.tabs.filter((t) => t.own && t.tabId !== undefined);
 
 async function alreadyOpen(ctx: Context, url: string): Promise<number | undefined> {
+  const wanted = new URL(url).href;
   const open = await Promise.all(live(ctx).map((t) => chrome.tabs.get(t.tabId!).catch(() => null)));
-  return open.find((t) => t?.url === url)?.id;
+  return open.find((t) => t?.url === wanted)?.id;
 }
 
 const MANY_TABS = 4;
@@ -155,7 +156,6 @@ const tabs: Method<TabsParams> = (ctx, p) => tabActions[p.action]!(ctx, p);
 const navigate: Method<{ url: string; tab?: number; snapshot?: boolean }> = async (ctx, p) => {
   await assertUrl(normalizeUrl(p.url));
   const tab = await ctx.tabForNavigation(p.tab);
-  await tab.unfreeze();
   return tab.exclusive(async () => {
     const said = await go(tab, p.url);
     ctx.current = tab.id;
@@ -266,7 +266,8 @@ const act: Method<ActParams> = async (ctx, p) => {
 };
 
 async function announceTab(id: number): Promise<string> {
-  const tab = await attach(id).catch(() => null);
+  const opened = await chrome.tabs.get(id).catch(() => null);
+  const tab = offLimits(opened?.url || opened?.pendingUrl) ? null : await attach(id).catch(() => null);
   if (tab) await settle(tab, { navigations: tab.navigations, request: 0 }, 3000);
   const info = await chrome.tabs.get(id).catch(() => null);
   return info ? `New tab ${id}: ${pageName(info.title, info.url || info.pendingUrl)}` : `Tab ${id} opened and closed again.`;
@@ -277,7 +278,7 @@ const tabFor = (ctx: Context, s: Step, fallback?: number) =>
 
 /** The action log is kept on disk and shown to others, so names, field contents and address parameters stay out. */
 const withoutSecrets = (said: string) =>
-  said.replace(/, the field now holds .*/s, '').replace(/"[^"]*" \[/g, '[').replace(/(https?:\/\/[^\s?#]+)[?#]\S*/g, '$1?…');
+  said.replace(/, the field now holds .*/s, '').replace(/"[^"]*" \[/g, '[').replace(/^pressed .*/s, 'pressed keys').replace(/(https?:\/\/[^\s?#]+)[?#]\S*/g, '$1?…');
 
 const PASSIVE = new Set(['hover', 'wait', 'extract']);
 
@@ -493,11 +494,12 @@ const uploadChunk: Method<{ key: string; data: string }> = async (_ctx, p) => {
 
 interface UploadParams extends Target {
   tab?: number;
-  files: { key: string; name: string; type: string }[];
+  files: { key: string; size: number; name: string; type: string }[];
 }
 const upload: Method<UploadParams> = async (ctx, p) => {
   const target = p.ref || p.selector || p.text ? { ref: p.ref, selector: p.selector, text: p.text } : { selector: 'input[type=file]' };
   try {
+    if (p.files.some((f) => f.size > 0 && !parts.has(f.key))) throw new Error('The extension restarted during the upload. Try again.');
     const tab = await ctx.tab(p.tab);
     return await tab.exclusive(async () => {
       const from = { navigations: tab.navigations, request: tab.network.last };
@@ -601,7 +603,8 @@ const sessionActions: Record<string, Method<SessionParams>> = {
   restore: async (ctx, p) => {
     const id = need(p.id);
     const closed = (await chrome.sessions.getRecentlyClosed({ maxResults: 25 })).find((x) => (x.tab ?? x.window)?.sessionId === id);
-    const reason = closed && tabsOf(closed).map((t) => offLimits(t.url)).find(Boolean);
+    const reason = closed && tabsOf(closed).map((t) => cannotOpen(t.url)).find(Boolean);
+    if (!closed) throw new Error(`Nothing with id ${id} was closed recently. Use sessions recent.`);
     if (reason) throw new Error(reason);
     const restored = tabsOf(await chrome.sessions.restore(id));
     for (const t of restored) await sessions.addTab(ctx.session, t, false);
@@ -620,6 +623,8 @@ const METHODS: Record<string, Method<never>> = {
   },
 };
 
+const QUOTES_PAGES = new Set(['tabs', 'navigate', 'act', 'evaluate', 'network', 'screenshot', 'sessions']);
+
 export async function invoke(ref: SessionRef, method: string, params: Record<string, unknown>): Promise<Reply> {
   const fn = METHODS[method];
   if (!fn) throw new Error(`Unknown method ${method}. Update the extension.`);
@@ -627,6 +632,9 @@ export async function invoke(ref: SessionRef, method: string, params: Record<str
   const reply = await fn(await Context.for(ref), params as never);
   if (method === 'upload_chunk') return reply;
   const news = recount('Meanwhile, in this shared session:', (await sessions.newsFor(ref)).slice(-5));
-  return { ...reply, text: [...news, reply.text].join('\n') };
+  const text = [...news, reply.text].join('\n');
+  // Titles, addresses, field names and results come from pages too.
+  const marked = QUOTES_PAGES.has(method) && !text.includes(UNTRUSTED);
+  return { ...reply, text: marked ? `${UNTRUSTED}\n${text}` : text };
 }
 

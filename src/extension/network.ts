@@ -51,7 +51,10 @@ const MAX = 1000;
 const KEEP_BODY = new Set(['XHR', 'Fetch']);
 const MAX_KEPT = 100;
 const MAX_KEPT_BODY = 200_000;
-const SECRET = /^(cookie|set-cookie|authorization|proxy-authorization|x-api-key|x-csrf-token|x-xsrf-token)$/i;
+const SECRET = /cookie|authorization|token|api-?key|secret|password|session/i;
+/** Password fields in JSON and in form bodies. */
+const hidePasswords = (body: string) =>
+  body.replace(/("[^"]*(?:password|passwd|secret)[^"]*"\s*:\s*)"(?:[^"\\]|\\.)*"/gi, '$1"<hidden>"').replace(/((?:^|&)[^=&]*(?:password|passwd|secret)[^=&]*=)[^&]*/gi, '$1<hidden>');
 /** Requests that can stay open forever must not hold up "the page has settled". */
 const LONG_LIVED = new Set(['WebSocket', 'EventSource', 'Media', 'Ping', 'Preflight', 'Other']);
 
@@ -158,6 +161,8 @@ export class NetworkBuffer {
 
   clear(): void {
     this.entries = [];
+    this.kept = [];
+    this.open.clear();
   }
 
   select(f: { query?: string; type?: string; method?: string; status?: string; since?: number; limit?: number }) {
@@ -200,7 +205,7 @@ export async function details(tab: Tab, e: NetEntry, query: string | undefined, 
     line(e),
     e.initiator ? `Started by ${e.initiator}` : '',
     `Request headers:\n${headerLines(e.requestHeaders)}`,
-    sent ? `Request body:\n${cut(pretty(sent), max)}` : '',
+    sent ? `Request body:\n${cut(hidePasswords(pretty(sent)), max)}` : '',
     `Response headers:\n${headerLines(e.responseHeaders)}`,
     e.frames.length ? `Messages:\n${cut(e.frames.join('\n'), max)}` : '',
     received ? `Response body:\n${cut(grep(pretty(received), query), max)}` : '',

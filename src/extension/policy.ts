@@ -46,8 +46,14 @@ export async function loadRules(): Promise<void> {
   check = (url) => verdict(url, blocked, org.allowedHosts);
 }
 
-/** Why a page or frame is off limits. Frames with srcdoc, blob or about addresses belong to the page that made them. */
-export const offLimits = (url: string | undefined): string | null => (url && /^https?:/.test(url) ? check(url) : null);
+/** Why a page or frame is off limits. Frames with srcdoc or about addresses belong to the page that made them. */
+export const offLimits = (url: string | undefined): string | null => {
+  const page = (url ?? '').replace(/^blob:/, '').replace(/^ws(s?):/, 'http$1:');
+  return /^https?:/.test(page) ? check(page) : null;
+};
+
+/** The same for a page to open, where only web addresses are allowed. */
+export const cannotOpen = (url: string | undefined): string | null => check(url ?? '');
 
 export async function assertUrl(url: string): Promise<void> {
   await loadRules();

@@ -33,7 +33,9 @@ describe('runOf', () => {
 describe('isPrivate', () => {
   it.runIf(process.platform !== 'win32')('refuses app data and allows documents', () => {
     const at = (path: string) => isPrivate(`/Users/me/${path}`, '/Users/me');
-    expect(['Library/Cookies/Cookies.binarycookies', 'AppData/Roaming/x', '.ssh/id'].map(at)).toEqual([true, true, true]);
+    expect(['Library/Cookies/Cookies.binarycookies', 'AppData/Roaming/x', '.ssh/id', 'library/Keychains/x'].map(at)).toEqual([true, true, true, true]);
+    const system = ['/etc/passwd', '/private/etc/passwd', '/proc/self/environ', '/System/Volumes/Data/Users/me/Library/Cookies/x'];
+    expect(system.map((p) => isPrivate(p, '/Users/me'))).toEqual([true, true, true, true]);
     expect(['Documents/cv.pdf', 'Library/Mobile Documents/a.pdf', 'AppData/Local/Temp/a.png', 'Library.pdf'].map(at)).toEqual([false, false, false, false]);
   });
 });
@@ -41,6 +43,13 @@ describe('isPrivate', () => {
 describe('batchScript', () => {
   it('quotes the path of node', () => {
     expect(batchScript('C:\\Program Files\\100%\\node.exe')).toContain('\r\n"C:\\Program Files\\100%%\\node.exe" "%~dp0app\\cli.js" host\r\n');
+  });
+});
+
+describe('redact, for the audit log', () => {
+  it('hides typed keys and lists of values', () => {
+    const line = JSON.stringify(redact({ steps: [{ action: 'press', keys: 'Mod+hunter2' }, { action: 'fill', value: ['hunter2'] }] }));
+    expect(line).not.toContain('hunter2');
   });
 });
 

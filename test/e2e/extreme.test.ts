@@ -173,6 +173,14 @@ describe('extreme pages', () => {
     await rig.setSettings({ blockedHosts: ['localhost'] });
     try {
       expect(await c.call('tabs', { action: 'list' })).not.toMatch(/Bank|\/bank/);
+      // Searching must not confirm guesses about the hidden address either.
+      expect(await c.call('tabs', { action: 'list', query: '/bank' })).not.toContain('(blocked site)');
+      const theirs = await rig.context.newPage();
+      await theirs.goto(`${other}/bank`);
+      const ids = await (await rig.worker()).evaluate(async () => (await chrome.tabs.query({ active: true })).map((t) => t.id));
+      expect(await c.fails('navigate', { url: `${base}/mixed`, tab: ids.at(-1) })).toContain('is blocked');
+      expect(theirs.url()).toContain('/bank');
+      await theirs.close();
       expect(await c.fails('navigate', { url: `${other.replace('localhost', 'localhost.')}/bank` })).toContain('is blocked');
       expect(await c.fails('act', { steps: [{ action: 'press', key: 'Tab' }] })).toContain('is blocked');
       await c.call('navigate', { url: `${base}/mixed` });

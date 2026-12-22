@@ -24,8 +24,19 @@ export function listenAt(server: Server, name: string): string {
   return file;
 }
 
-/** The address to connect to. Throws when the host has just gone. */
-export const addressOf = (file: string): string => (WINDOWS ? readFileSync(file, 'utf8') : file);
+/**
+ * The address to connect to, or nothing when the host has gone. The file name ends in the process id of the host.
+ * Checking it matters on Windows, where another user could claim the pipe name of a host that was killed.
+ */
+export function addressOf(file: string): string | undefined {
+  try {
+    process.kill(Number(/-(\d+)\.sock$/.exec(file)?.[1]), 0);
+    return WINDOWS ? readFileSync(file, 'utf8') : file;
+  } catch {
+    removeFile(file);
+    return undefined;
+  }
+}
 
 /** A host that was killed leaves its file behind. A missing pipe is ENOENT, a dead socket ECONNREFUSED. */
 export const isDead = (code: string | undefined): boolean => code === (WINDOWS ? 'ENOENT' : 'ECONNREFUSED');

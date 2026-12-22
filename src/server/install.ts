@@ -1,6 +1,6 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { chmod, cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
-import { delimiter, dirname, join } from 'node:path';
+import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP_DIR, HOME_DIR } from '../shared/paths.ts';
 import { EXTENSION_ID, HOST_NAME, VERSION } from '../shared/protocol.ts';
@@ -16,7 +16,7 @@ const REINSTALL = 'Run: npx @donedynamics/chromium-mcp install';
 function stableNode(): string {
   const real = realpathSync(process.execPath);
   const candidates = (process.env['PATH'] ?? '').split(delimiter).map((d) => join(d, WINDOWS ? 'node.exe' : 'node'));
-  const same = candidates.find((c) => existsSync(c) && realpathSync(c) === real);
+  const same = candidates.find((c) => isAbsolute(c) && existsSync(c) && realpathSync(c) === real);
   return same ?? process.execPath;
 }
 
@@ -31,6 +31,7 @@ export async function install(extraDirs: string[]): Promise<void> {
   if (dist !== realpathSync(APP_DIR)) await copyApp(dist);
 
   await writeFile(LAUNCHER, WINDOWS ? batchScript(stableNode()) : shellScript(stableNode()), { mode: 0o700 });
+  await chmod(LAUNCHER, 0o700);
 
   const manifest = JSON.stringify({
     name: HOST_NAME,

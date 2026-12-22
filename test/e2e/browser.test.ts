@@ -208,6 +208,11 @@ describe('devtools', () => {
     expect(await c.call('console')).toContain('early message');
     await c.call('tabs', { action: 'close' });
   });
+  it('does not run getters of the page while reading the console', async () => {
+    await c.call('evaluate', { expression: 'window.ran = 0; console.log({ plain: 1, get trap() { window.ran++; return 2; } }); 0' });
+    expect(await c.call('console', { query: 'Object' })).toContain('[Getter]');
+    expect(await c.call('evaluate', { expression: 'window.ran' })).toMatch(/\b0$/);
+  });
   it('evaluates like the console', async () => {
     await fresh();
     expect(await c.call('evaluate', { expression: 'console.log("dbg", [1]); const n = await Promise.resolve(2); appState.cart.length + n' })).toMatch(/^5\n\nConsole output:\n#\d+ .*dbg \[ 1 \]/);
