@@ -1,5 +1,6 @@
 import { spawn } from 'cross-spawn';
 import { homedir } from 'node:os';
+import { findProgram } from './process.ts';
 
 interface Rule {
   action: string;
@@ -11,7 +12,7 @@ const ASK_FIRST: Rule[] = ['shell', 'edit', 'execute', 'webfetch', 'external_dir
 /** Calls the server that opencode runs in the background. Its own command knows the address and the password. */
 function api(args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn('opencode', ['api', ...args], { cwd: homedir(), stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+    const child = spawn(findProgram('opencode'), ['api', ...args], { cwd: homedir(), stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
     let out = '';
     child.stdout!.on('data', (d: Buffer) => (out += d.toString()));
     child.on('error', reject);

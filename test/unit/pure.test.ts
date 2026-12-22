@@ -1,8 +1,9 @@
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
+import { findProgram, inputText } from '../../src/host/chat/process.ts';
 import { FrameReader, readLines, writeFrame } from '../../src/shared/framing.ts';
 import { redact } from '../../src/server/audit.ts';
 import { runOf, timeoutFor } from '../../src/server/serve.ts';
@@ -76,6 +77,19 @@ describe('hidePasswords', () => {
   it('leaves the rest readable', () => {
     expect(hidePasswords('user=ada&password=x&n=1')).toBe('user=ada&password=<hidden>&n=1');
     expect(hidePasswords('{"q":"shoes"}')).toBe('{"q":"shoes"}');
+  });
+});
+
+describe('chat', () => {
+  it('starts programs only from folders with a full path', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'cm-path-'));
+    const file = join(folder, process.platform === 'win32' ? 'tool.cmd' : 'tool');
+    writeFileSync(file, '');
+    expect(findProgram('tool', ['.', '', folder].join(delimiter))).toBe(file);
+    expect(() => findProgram('package.json', '.')).toThrow('not installed');
+  });
+  it('shows everything that is asked for', () => {
+    expect(inputText({ description: 'List files', command: 'ls', dangerouslyDisableSandbox: true }, ['command', 'description'])).toBe('ls\ndescription: List files\ndangerouslyDisableSandbox: true');
   });
 });
 

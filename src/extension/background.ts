@@ -40,8 +40,8 @@ chrome.alarms.onAlarm.addListener(() => {
 });
 chrome.storage.onChanged.addListener((changes, area) => {
   void loadRules();
+  void chatAllowed().then((allowed) => allowed || post({ t: 'chat', op: 'off' }));
   if (area !== 'local') return;
-  if (changes['chat'] && !changes['chat'].newValue) post({ t: 'chat', op: 'off' });
   if (changes['enabled']) void toggle();
   else if (changes['label']) void announce();
 });

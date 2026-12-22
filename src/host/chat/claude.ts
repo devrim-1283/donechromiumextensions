@@ -4,13 +4,16 @@ import { open } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { ChatInfo, ChatItem, ChatRef } from '../../shared/protocol.ts';
-import { folderName, JsonProcess, NotInstalled, parse } from './process.ts';
+import { folderName, inputText, JsonProcess, NotInstalled, parse } from './process.ts';
 import type { Conversation, Driver, View } from './view.ts';
 
 const HOME = process.env['CLAUDE_CONFIG_DIR'] ?? join(homedir(), '.claude');
 const MAX_LISTED = 60;
 /** Asking wins over what the user allows in the terminal: a message from the browser must not run anything unseen. */
-const ASK_FIRST = JSON.stringify({ permissions: { ask: ['Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'mcp__*'] } });
+const ASK_FIRST = JSON.stringify({
+  permissions: { ask: ['Bash', 'PowerShell', 'Monitor', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'CronCreate', 'RemoteTrigger', 'mcp__*'] },
+  sandbox: { autoAllowBashIfSandboxed: false },
+});
 const TAIL = 64 * 1024;
 const HISTORY = 3 * 1024 * 1024;
 
@@ -164,8 +167,9 @@ function commandOf(text: string): string {
   return name ? `${name} ${/<command-args>([^]*?)<\/command-args>/.exec(text)?.[1] ?? ''}`.trim() : text;
 }
 
+const MAIN = ['command', 'file_path', 'path', 'pattern', 'url', 'query', 'description', 'skill'];
 function describe(name = '', input: Record<string, unknown> = {}): string {
-  const main = ['command', 'file_path', 'path', 'pattern', 'url', 'query', 'description', 'skill'].map((k) => input[k]).find((v) => typeof v === 'string');
+  const main = MAIN.map((k) => input[k]).find((v) => typeof v === 'string');
   return main ? `${name}: ${String(main)}` : name;
 }
 
@@ -239,7 +243,7 @@ class ClaudeConversation implements Conversation {
     // The panel has no form for choices, so they are asked for as text.
     if (tool === 'AskUserQuestion') return respond(child, m.request_id!, { behavior: 'deny', message: 'Ask your question as normal text and end your turn.' });
     this.asks.set(m.request_id!, input);
-    this.view.ask({ id: m.request_id!, title: tool ?? '', detail: describe('', input).replace(/^: /, '') || JSON.stringify(input, null, 1) });
+    this.view.ask({ id: m.request_id!, title: tool ?? '', detail: inputText(input, MAIN) });
   }
 
   answer(ask: string, allow: boolean): void {

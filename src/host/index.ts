@@ -26,7 +26,9 @@ export function runHost(): void {
       toClient(socket, { t: 'res', id, ok: false, error: 'Request is larger than the 1 MB browser limit.' });
       return;
     }
-    toExtension({ ...(JSON.parse(line) as ClientMessage), client });
+    // Field by field, so that a program on the socket cannot pass for this host.
+    const { id, method, params, session } = JSON.parse(line) as ClientMessage;
+    toExtension({ t: 'req', id, method, params, session, client });
   };
 
   const server = createServer((socket) => {

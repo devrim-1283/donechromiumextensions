@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import type { ChatAgent, ChatInfo, ChatItem, ChatRef } from '../../shared/protocol.ts';
 import { VERSION } from '../../shared/protocol.ts';
-import { folderName, JsonProcess } from './process.ts';
+import { folderName, inputText, JsonProcess } from './process.ts';
 import type { Conversation, Driver, View } from './view.ts';
 
 interface Message {
@@ -80,8 +80,11 @@ export class AcpDriver implements Driver {
     this.open_.delete(id);
   }
 
+  /** A server behind the process can go on without it, so turns are cancelled first. */
   close(): void {
-    this.process?.kill();
+    const { process } = this;
+    for (const conversation of this.open_.values()) conversation.stop();
+    setTimeout(() => process?.kill(), 1000);
   }
 
   async call(method: string, params: object): Promise<unknown> {
@@ -187,10 +190,11 @@ class AcpConversation implements Conversation {
     this.add('user', text, `sent-${this.count}`);
     try {
       await this.driver.call('session/prompt', { sessionId: this.id, prompt: [{ type: 'text', text }] });
+      // Only now is the turn surely over. After a failure the rules that ask stay, and the next turn takes them away.
+      await restore().catch(() => this.view.fail('The own permission rules of this conversation could not be restored. It keeps asking.'));
     } finally {
       for (const ask of this.asks.keys()) this.view.answered(ask);
       this.asks.clear();
-      await restore().catch(() => this.view.fail('The own permission rules of this conversation could not be restored. It keeps asking.'));
       await this.driver.list().catch(() => undefined);
       this.seen = (await this.driver.find(this.id).catch(() => null))?.updatedAt ?? '';
     }
@@ -218,7 +222,7 @@ class AcpConversation implements Conversation {
   onAsk(id: number | string, call: Update, options: Option[]): void {
     const ask = `ask-${id}`;
     this.asks.set(ask, { id, options });
-    this.view.ask({ id: ask, title: call.name ?? call.title ?? '', detail: describe(call) });
+    this.view.ask({ id: ask, title: call.name ?? call.title ?? '', detail: inputText(call.rawInput ?? {}, MAIN) || (call.title ?? '') });
   }
 
   onUpdate(u: Update): void {
@@ -248,9 +252,10 @@ class AcpConversation implements Conversation {
   }
 }
 
+const MAIN = ['command', 'CommandLine', 'file_path', 'filePath', 'path', 'Path', 'url', 'query'];
 /** The command or file of a tool call, else its title. */
 function describe(u: Update): string {
   const input = u.rawInput ?? {};
-  const main = ['command', 'CommandLine', 'file_path', 'filePath', 'path', 'Path', 'url', 'query'].map((k) => input[k]).find((v) => typeof v === 'string');
+  const main = MAIN.map((k) => input[k]).find((v) => typeof v === 'string');
   return [u.name, main ?? u.title].filter((part, i, all) => part && all.indexOf(part) === i).join(': ');
 }
