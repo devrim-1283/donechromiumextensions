@@ -16,14 +16,23 @@ export function findProgram(name: string, path = process.env['PATH'] ?? ''): str
   if (!found) throw new NotInstalled(`${name} is not installed.`);
   return found;
 }
+/** For the shell that starts .cmd files on Windows, which else looks for node in the current folder first. */
+export function safeEnv(): NodeJS.ProcessEnv {
+  const PATH = (process.env['PATH'] ?? '').split(delimiter).filter(isAbsolute).join(delimiter);
+  return { ...process.env, PATH, NoDefaultCurrentDirectoryInExePath: '1' };
+}
 const isFile = (path: string) => existsSync(path) && statSync(path).isFile();
 
 /** The part that matters first, then everything else the agent asked for, so that nothing is approved unseen. */
+export const MAX_ASK = 100_000;
 export function inputText(input: Record<string, unknown>, main: string[]): string {
   const key = main.find((k) => typeof input[k] === 'string');
-  const rest = Object.entries(input).filter(([k]) => k !== key);
-  const lines = rest.map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`);
-  return [...(key ? [String(input[key])] : []), ...lines].join('\n');
+  const text = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
+  const rest = Object.entries(input).filter(([k]) => k !== key).map(([k, v]) => `${k}: ${text(v)}`);
+  // Short settings must not hide below a long text.
+  const first = key === undefined ? [] : [text(input[key])];
+  if (first[0] && first[0].length > 400) rest.push(...first.splice(0));
+  return [...first, ...rest.sort((a, b) => a.length - b.length)].join('\n');
 }
 
 /** A program that talks JSON, one message per line. */
@@ -35,7 +44,7 @@ export class JsonProcess {
   constructor(program: string, args: string[], cwd: string, onMessage: (msg: Record<string, unknown>) => void) {
     if (!existsSync(cwd)) throw new Error(`The folder of this conversation is gone: ${cwd}`);
     // cross-spawn finds .cmd files on Windows and quotes for them.
-    this.child = spawn(findProgram(program), args, { cwd, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    this.child = spawn(findProgram(program), args, { cwd, env: safeEnv(), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     this.done = new Promise((resolve, reject) => {
       this.child.on('error', reject);
       this.child.on('close', (code) => resolve(code ?? 1));

@@ -67,9 +67,8 @@ export function runHost(): void {
   };
 
   const shutdown = () => {
-    chats.close();
     if (file) removeFile(file);
-    process.exit(0);
+    void chats.close().finally(() => process.exit(0));
   };
 
   const reader = new FrameReader((msg) => onExtension(msg as FromExtension));

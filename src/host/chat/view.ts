@@ -4,7 +4,8 @@ import type { ChatAsk, ChatEvent, ChatInfo, ChatItem, ChatRef, ChatState } from 
 export interface Driver {
   list(): Promise<ChatInfo[]>;
   open(ref: ChatRef, view: View): Promise<Conversation>;
-  close(): void;
+  /** Cancels what runs. */
+  close(): Promise<void>;
 }
 
 /** One open conversation. */
@@ -74,7 +75,7 @@ export class View {
   }
 
   ask(ask: ChatAsk): void {
-    this.setState({ asks: [...this.state.asks, { ...ask, detail: clip(ask.detail) }] });
+    this.setState({ asks: [...this.state.asks, ask] });
   }
   answered(id: string): void {
     this.setState({ asks: this.state.asks.filter((a) => a.id !== id) });

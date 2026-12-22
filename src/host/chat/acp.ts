@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import type { ChatAgent, ChatInfo, ChatItem, ChatRef } from '../../shared/protocol.ts';
 import { VERSION } from '../../shared/protocol.ts';
-import { folderName, inputText, JsonProcess } from './process.ts';
+import { folderName, inputText, JsonProcess, MAX_ASK } from './process.ts';
 import type { Conversation, Driver, View } from './view.ts';
 
 interface Message {
@@ -81,10 +81,12 @@ export class AcpDriver implements Driver {
   }
 
   /** A server behind the process can go on without it, so turns are cancelled first. */
-  close(): void {
+  async close(): Promise<void> {
     const { process } = this;
+    if (!process) return;
     for (const conversation of this.open_.values()) conversation.stop();
-    setTimeout(() => process?.kill(), 1000);
+    await new Promise((r) => setTimeout(r, 1000));
+    process.kill();
   }
 
   async call(method: string, params: object): Promise<unknown> {
@@ -221,8 +223,11 @@ class AcpConversation implements Conversation {
 
   onAsk(id: number | string, call: Update, options: Option[]): void {
     const ask = `ask-${id}`;
+    const detail = inputText(call.rawInput ?? {}, MAIN) || (call.title ?? '');
     this.asks.set(ask, { id, options });
-    this.view.ask({ id: ask, title: call.name ?? call.title ?? '', detail: inputText(call.rawInput ?? {}, MAIN) || (call.title ?? '') });
+    // Too long to show in full, so nobody could judge it.
+    if (detail.length > MAX_ASK) return this.answer(ask, false);
+    this.view.ask({ id: ask, title: call.name ?? call.title ?? '', detail });
   }
 
   onUpdate(u: Update): void {

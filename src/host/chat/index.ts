@@ -42,10 +42,10 @@ export class Chats {
     (actions[c.op] as ((m: ChatCommand) => unknown) | undefined)?.(c);
   }
 
-  close(): void {
+  async close(): Promise<void> {
     this.hide();
-    for (const driver of Object.values(this.drivers)) driver.close();
     this.open.clear();
+    await Promise.all(Object.values(this.drivers).map((driver) => driver.close()));
   }
 
   private list(): void {

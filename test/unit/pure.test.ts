@@ -90,6 +90,7 @@ describe('chat', () => {
   });
   it('shows everything that is asked for', () => {
     expect(inputText({ description: 'List files', command: 'ls', dangerouslyDisableSandbox: true }, ['command', 'description'])).toBe('ls\ndescription: List files\ndangerouslyDisableSandbox: true');
+    expect(inputText({ command: 'x'.repeat(500), unsafe: true }, ['command'])).toMatch(/^unsafe: true\nx/);
   });
 });
 
