@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Chromium MCP",
+  "version": "0.1.0",
+  "description": "__MSG_description__",
+  "default_locale": "en",
+  "minimum_chrome_version": "125",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtKOIn4VhLkNPkvrTt0VtdlFUK4Zy8D3SibnvshN1iADAuv1IN4TDEYK9yO5Y+fPyUF4+Ow3xw1vluOKIqpfhl9Z2t96i/zdzX4lOsGFiRdj7nZNvUgX5AYCgBNFOfXIZrLy8/PQdcKauFO1GibE8mM0gqCshW8Byws7Ma9yMz8r+oM4l1Tra00stguMcmx3LdxQoDj91IxzHv9PLvAibkgT/Hu4SKYq5Q7agKLHVh74kYJdVXK/GjnnmmTXkYuzOOOy1rm/J512mq9u+/IfullzGrLjIF/ocsTeJREIAZuSIfMoFWQ1qTCYgZx18gpuvzB98H2T63ukA32i0Q8BRLwIDAQAB",
+  "permissions": ["debugger", "tabs", "tabGroups", "storage", "unlimitedStorage", "nativeMessaging", "sessions", "alarms", "webNavigation"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_popup": "popup.html", "default_title": "Chromium MCP" },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "storage": { "managed_schema": "managed-schema.json" }
+}

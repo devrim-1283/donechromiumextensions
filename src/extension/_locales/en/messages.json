@@ -1,0 +1,76 @@
+{
+  "description": {
+    "message": "Lets Claude, Codex, opencode and other MCP clients use pages here: click, type, console, network, screenshots."
+  },
+  "on_title": {
+    "message": "Your agents can use this browser"
+  },
+  "off_title": {
+    "message": "Agents can't see this browser"
+  },
+  "switch_label": {
+    "message": "Let agents use this browser"
+  },
+  "off_hint": {
+    "message": "When on, agents on this computer can read and act on every open site except the ones you block."
+  },
+  "waiting": {
+    "message": "Ready. No agent is connected yet."
+  },
+  "busy": {
+    "message": "Connected: $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "host_missing": {
+    "message": "The local helper is not installed. Run this in a terminal, then switch off and on:"
+  },
+  "host_error": {
+    "message": "Lost the local helper, trying again. $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "tabs_title": {
+    "message": "Tabs in use"
+  },
+  "blocked_title": {
+    "message": "Blocked sites"
+  },
+  "block_this": {
+    "message": "Block $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "blocked_hint": {
+    "message": "Subdomains are blocked too."
+  },
+  "add": {
+    "message": "Block"
+  },
+  "add_label": {
+    "message": "Site to block"
+  },
+  "remove": {
+    "message": "Unblock $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "name_title": {
+    "message": "Name of this browser"
+  },
+  "name_hint": {
+    "message": "Helps agents pick the right profile when several are connected."
+  }
+}

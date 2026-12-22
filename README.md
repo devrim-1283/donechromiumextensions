@@ -1,0 +1,99 @@
+# Chromium MCP
+
+An MCP server and a browser extension that let AI agents work in the Chromium browser you already use, with your tabs and logins. It works with Chrome, Helium, Brave, Edge, Vivaldi, Opera, Arc and other Chromium browsers, on macOS and Linux.
+
+An agent can read a page, click, type, take screenshots and click in them, read the console and the network, resize pages, move data between tabs, and go back to an earlier session.
+
+## Install
+
+You need Node 22 or newer.
+
+```bash
+npm install
+npm run build
+node dist/cli.js install
+```
+
+The installer copies everything to `~/.chromium-mcp` and prints the remaining steps:
+
+1. Open `chrome://extensions` and turn on Developer mode.
+2. Click "Load unpacked" and choose `~/.chromium-mcp/extension`.
+3. Click the Chromium MCP icon and switch it on. It is off until you do this.
+4. Add the server to your agent. The installer prints the exact command for Claude Code, Codex and opencode.
+
+Check the result with `node ~/.chromium-mcp/app/cli.js doctor`. Remove everything with `uninstall`.
+
+To update, run the build and install steps again, then ask an agent to run `browser reload_extension`, or press the reload button in `chrome://extensions`.
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `tabs` | List, open, select, close, reload, back, forward. Shows which tab opened which. |
+| `navigate` | Open an address and return the page outline. |
+| `snapshot` | Read the page as an outline, with a ref for each control. Includes iframes and open shadow DOM. |
+| `screenshot` | See the page, one element or a region. Can draw the refs on the controls. |
+| `act` | Run up to 50 steps in one call, then report what changed. |
+| `console` | Messages, uncaught errors and browser log entries, with source and stack. |
+| `evaluate` | Run JavaScript as in the DevTools console. |
+| `network` | List requests, read headers and bodies, block addresses. |
+| `resize` | Page size, device, color scheme, network speed. |
+| `upload` | Put files into a file input or a drop area. |
+| `sessions` | List, resume, rename, annotate and close sessions. Restore closed tabs. |
+| `browser` | Choose between connected browsers and profiles. |
+
+## Sessions
+
+Sessions are kept by the extension, not by the agent. Every agent on the computer sees the same list, so you can start in Claude Code, change the Claude account, and continue in Codex or opencode.
+
+- `sessions list` shows them. `sessions resume` brings one back and reopens missing tabs.
+- Several agents can use one session at the same time. Each has its own current tab, and each reply starts with what the others did meanwhile.
+- `sessions save` stores a note for whoever continues.
+
+Screenshots are never written to disk. If the page looks the same as in the last picture, the agent gets one line of text instead of the picture again.
+
+## Security
+
+An agent with this extension can do what you can do in the browser. Turn it on for work you would let the agent do.
+
+- The switch in the popup is off by default. Switching it off stops running work at once. So does "Cancel" on the browser's debugging bar.
+- Blocked sites cannot be opened, read or restored, also when they are inside a frame or reached by a link. Their console messages and requests are not shown.
+- Only `http` and `https` pages can be used.
+- Password fields are masked. Cookies and authorization headers are hidden. This does not stop `evaluate`, which can read what the page itself can read.
+- Upload refuses hidden files and folders, such as `~/.ssh`.
+- Page content is marked as untrusted in every reply. This lowers the risk of prompt injection but does not remove it.
+- Nothing is sent to a server of ours. The parts talk through a Unix socket that only your user can open.
+- Calls are logged in `~/.chromium-mcp/audit` without typed text, for 30 days.
+
+Organizations can set `allowedHosts`, `blockedHosts` and `disableEvaluate` with managed browser policy.
+
+## Limits
+
+- The browser shows a debugging bar while an agent works. Browsers require this.
+- `chrome://` pages, the extension store and other extensions cannot be used.
+- Controls in a closed shadow root have no ref. Click them by screenshot position.
+- PDF pages have no outline. Use a screenshot.
+- Windows is not supported.
+
+## Development
+
+```bash
+npm run check
+```
+
+This runs the type check, lint, unit tests and browser tests. The browser tests open a real browser with a temporary profile. Set `BROWSER_PATH` to choose the browser.
+
+The path of a call:
+
+```
+agent ── stdio ── server ── Unix socket ── native host ── extension ── chrome.debugger ── page
+```
+
+- `src/server`: MCP tools, bridge to browsers, installer, audit log
+- `src/host`: native messaging host, one per browser profile
+- `src/extension`: sessions, policy, debugger, tools, popup
+- `src/agent`: code that runs in the page, in an isolated world
+
+## License
+
+MIT

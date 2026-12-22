@@ -1,0 +1,76 @@
+{
+  "description": {
+    "message": "Claude, Codex, opencode ve diğer MCP istemcileri buradaki sayfaları kullanır: tıklama, yazma, console, network, ekran görüntüsü."
+  },
+  "on_title": {
+    "message": "Ajanlar bu tarayıcıyı kullanabilir"
+  },
+  "off_title": {
+    "message": "Ajanlar bu tarayıcıyı göremiyor"
+  },
+  "switch_label": {
+    "message": "Ajanlar bu tarayıcıyı kullansın"
+  },
+  "off_hint": {
+    "message": "Açtığında bu bilgisayardaki ajanlar, engellediklerin dışında açık olan her siteyi okuyup kullanabilir."
+  },
+  "waiting": {
+    "message": "Hazır. Henüz bağlı ajan yok."
+  },
+  "busy": {
+    "message": "Bağlı: $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "host_missing": {
+    "message": "Yerel yardımcı kurulu değil. Terminalde şunu çalıştır, sonra anahtarı kapatıp aç:"
+  },
+  "host_error": {
+    "message": "Yerel yardımcıyla bağlantı koptu, yeniden deneniyor. $VALUE$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "tabs_title": {
+    "message": "Kullanılan sekmeler"
+  },
+  "blocked_title": {
+    "message": "Engelli siteler"
+  },
+  "block_this": {
+    "message": "$VALUE$ sitesini engelle",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "blocked_hint": {
+    "message": "Alt alan adları da engellenir."
+  },
+  "add": {
+    "message": "Engelle"
+  },
+  "add_label": {
+    "message": "Engellenecek site"
+  },
+  "remove": {
+    "message": "$VALUE$ engelini kaldır",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "name_title": {
+    "message": "Bu tarayıcının adı"
+  },
+  "name_hint": {
+    "message": "Birden çok profil bağlıyken ajanlar doğru olanı bu adla seçer."
+  }
+}

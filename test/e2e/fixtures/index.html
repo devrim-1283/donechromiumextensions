@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Fixture shop</title>
+<style>body{font:16px sans-serif;margin:20px}.cover{position:fixed;inset:0;background:#0008}.box{width:90px;height:40px;background:#ddd;border:1px solid}#pane{height:80px;overflow:auto;border:1px solid}.hid{position:absolute;opacity:0;width:0;height:0}#tall{height:2500px}</style></head>
+<body>
+<nav aria-label="Main"><a href="/second.html">Second page</a> <a href="/second.html?new" target="_blank">Open in new tab</a></nav>
+<main>
+<h1>Welcome shop</h1><p>Order number <b id="order">TR-48213</b> is ready.</p>
+<form id="f" onsubmit="event.preventDefault();out.textContent='Sent '+JSON.stringify(Object.fromEntries(new FormData(this)))">
+<label>Full name <input name="name" required></label>
+<label>Password <input name="pw" type="password"></label>
+<label for="city">City</label><select id="city" name="city"><option value="">Pick</option><option value="ant">Antalya</option><option value="ist">İstanbul</option></select>
+<label>Birthday <input name="day" type="date"></label>
+<input class="hid" type="checkbox" id="terms" name="terms"><label for="terms">I accept terms</label>
+<textarea name="note" placeholder="Note"></textarea>
+<button>Send form</button></form>
+<output id="out"></output>
+<div id="edit" contenteditable role="textbox" aria-label="Rich editor"><p>old text</p></div>
+<button onclick="console.log('clicked',{user:{id:7,tags:['a','b']}},new Map([['k',1]]));console.warn('careful');setTimeout(()=>{throw new TypeError('boom happened')},5)">Log things</button>
+<button onclick="fetch('/api/items?token=1',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer s3cret'},body:JSON.stringify({q:'shoes'})}).then(r=>r.json()).then(d=>{items.textContent='Items: '+d.items.join(', ')});fetch('/api/missing')">Load items</button>
+<p id="items"></p>
+<button onclick="res.textContent=confirm('Delete it?')?'deleted':'kept'">Delete</button><span id="res"></span>
+<button onclick="document.body.insertAdjacentHTML('beforeend','<div class=cover><button onclick=this.parentNode.remove()>Close cover</button></div>')">Cover page</button>
+<button onclick="setTimeout(()=>late.innerHTML='<button onclick=late.append(1)>Late button</button>',700)">Show late</button><div id="late"></div>
+<button onclick="this.after('A')">Same</button><button onclick="this.after('B')">Same</button>
+<div id="src" class="box" draggable="true" ondragstart="event.dataTransfer.setData('text','cargo')">Drag me</div>
+<div id="dst" class="box" ondragover="event.preventDefault()" ondrop="event.preventDefault();this.textContent='got '+(event.dataTransfer.getData('text')||event.dataTransfer.files[0]?.name)">Drop here</div>
+<div id="hov" class="box" onmouseenter="this.textContent='hovered'">Hover me</div>
+<label>File <input type="file" id="file" multiple onchange="Promise.all([...files].map(f=>f.text().then(t=>f.name+':'+t.length))).then(r=>fout.textContent=r.join())"></label><span id="fout"></span>
+<shadow-box></shadow-box>
+<div id="pane"><div style="height:600px">pane top<div style="margin-top:500px">pane end</div></div></div>
+<table><tr><th>Product</th><th>Price</th></tr><tr><td>Shoes</td><td>120 TL</td></tr></table>
+<canvas id="cv" width="200" height="60" onclick="cvout.textContent='canvas '+event.offsetX+','+event.offsetY"></canvas><span id="cvout"></span>
+<iframe title="Same origin" src="/frame.html" width="300" height="80"></iframe>
+<iframe title="Payment" id="xo" width="300" height="80"></iframe>
+<div aria-hidden="true">secret decoration</div><div style="display:none">invisible text</div>
+<div id="tall"></div><footer>Page end</footer>
+</main>
+<script>
+console.log('early message');
+customElements.define('shadow-box',class extends HTMLElement{constructor(){super();const r=this.attachShadow({mode:'open'});r.innerHTML='<button>Shadow button</button><i></i>';r.querySelector('button').onclick=()=>r.querySelector('i').textContent='shadow ok'}});
+document.getElementById('xo').src=location.origin.replace('127.0.0.1','localhost')+'/frame.html?cross';
+const c=cv.getContext('2d');c.fillStyle='#e11';c.fillRect(100,10,60,40);
+window.appState={cart:[1,2,3]};
+</script></body></html>

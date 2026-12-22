@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "allowedHosts": {
+      "description": "When set, only these hosts can be used. A leading *. matches subdomains.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "blockedHosts": {
+      "description": "Hosts that can never be used. Wins over allowedHosts.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "disableEvaluate": {
+      "description": "Turns off running JavaScript in pages.",
+      "type": "boolean"
+    }
+  }
+}

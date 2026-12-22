@@ -1,0 +1,128 @@
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
+import { describe, expect, it, vi } from 'vitest';
+import { FrameReader, readLines, writeFrame } from '../../src/shared/framing.ts';
+import { redact } from '../../src/server/audit.ts';
+import { timeoutFor } from '../../src/server/serve.ts';
+import { checkUploadPath } from '../../src/server/upload.ts';
+import { interpolate } from '../../src/extension/actions.ts';
+import { matcher } from '../../src/extension/console.ts';
+import { parseChord } from '../../src/extension/keys.ts';
+import { diff, limitLines, splice } from '../../src/extension/page.ts';
+import { hostMatches, normalizeUrl, verdict } from '../../src/extension/policy.ts';
+import { docPrefix } from '../../src/extension/tab.ts';
+
+vi.mock('agent:source', () => ({ default: '' }));
+
+describe('framing', () => {
+  it('reads native messages split at any byte', async () => {
+    const out = new PassThrough();
+    const written: Buffer[] = [];
+    out.on('data', (b: Buffer) => written.push(b));
+    writeFrame(out, { a: 'ğüş' });
+    writeFrame(out, { b: 2 });
+    await new Promise((r) => setImmediate(r));
+    const bytes = Buffer.concat(written);
+    for (const size of [1, 3, 5, bytes.length]) {
+      const got: unknown[] = [];
+      const reader = new FrameReader((m) => got.push(m));
+      for (let i = 0; i < bytes.length; i += size) reader.push(bytes.subarray(i, i + size));
+      expect(got).toEqual([{ a: 'ğüş' }, { b: 2 }]);
+    }
+  });
+  it('joins lines across chunks', async () => {
+    const input = new PassThrough();
+    const got: string[] = [];
+    readLines(input, (l) => got.push(l));
+    for (const part of ['{"a"', ':1}\n{"b":2}\n{"c', '":3}\n']) input.write(part);
+    await new Promise((r) => setImmediate(r));
+    expect(got).toEqual(['{"a":1}', '{"b":2}', '{"c":3}']);
+  });
+});
+
+describe('site rules', () => {
+  it('matches hosts and their subdomains only', () => {
+    expect(hostMatches('mail.bank.com', 'bank.com')).toBe(true);
+    expect(hostMatches('evilbank.com', 'bank.com')).toBe(false);
+    expect(hostMatches('bank.com', '*.bank.com')).toBe(true);
+  });
+  it('lets blocks win over the allowed list, and only allows web pages', () => {
+    expect(verdict('https://a.com/', ['a.com'], ['a.com'])).toContain('blocked');
+    expect(verdict('https://b.com/', [], ['a.com'])).toContain('organization');
+    expect(verdict('https://a.com/', [], undefined)).toBeNull();
+    for (const url of ['file:///etc/passwd', 'chrome://settings', 'javascript:1', 'data:text/html,x', 'view-source:https://a.com']) {
+      expect(verdict(url, [], undefined)).toContain('Only http');
+    }
+  });
+  it('completes addresses', () => {
+    expect(normalizeUrl('example.com/a')).toBe('https://example.com/a');
+    expect(normalizeUrl('localhost:3000/x')).toBe('http://localhost:3000/x');
+    expect(normalizeUrl('app.test:8080')).toBe('http://app.test:8080');
+    expect(normalizeUrl('javascript:alert(1)')).toBe('javascript:alert(1)');
+  });
+});
+
+describe('uploads', () => {
+  it('refuses hidden files, also through a link', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'up-'));
+    mkdirSync(join(dir, '.ssh'));
+    writeFileSync(join(dir, '.ssh/id'), 'k');
+    writeFileSync(join(dir, 'ok.txt'), 'k');
+    symlinkSync(join(dir, '.ssh/id'), join(dir, 'innocent.txt'));
+    expect(checkUploadPath(join(dir, 'ok.txt'))).toContain('ok.txt');
+    expect(() => checkUploadPath(join(dir, 'innocent.txt'))).toThrow('Refused');
+  });
+});
+
+describe('outline', () => {
+  it('shows new, changed and removed lines, and ignores focus', () => {
+    const before = ['textbox "A" [a1]', 'button "B" [a2] focused', 'old', 'x', 'x'];
+    const after = ['  textbox "A" [a1] value="1"', 'button "B" [a2]', 'x', 'x', 'x'];
+    expect(diff(before, after)).toEqual(['~ textbox "A" [a1] value="1"', '+ x', '- old']);
+  });
+  it('places nested frames under their iframe line', () => {
+    const lines = splice(['main:', '  iframe "P" [a1]'], [
+      { ref: 'a1', lines: ['iframe "Q" [b1]'] },
+      { ref: 'b1', lines: ['deep'] },
+    ]);
+    expect(lines).toEqual(['main:', '  iframe "P" [a1]', '    iframe "Q" [b1]', '      deep']);
+  });
+  it('cuts at a line and says how much is left', () => {
+    expect(limitLines(['aaaa', 'bbbb', 'cccc'], 11, 'Hint.')).toBe('aaaa\nbbbb\n… 1 more lines. Hint.');
+  });
+  it('numbers documents a, z, aa', () => {
+    expect([0, 25, 26, 702].map(docPrefix)).toEqual(['a', 'z', 'aa', 'aaa']);
+  });
+});
+
+describe('input', () => {
+  it('parses chords', () => {
+    expect(parseChord('Shift+a')).toMatchObject({ key: 'A', text: 'A', modifiers: 8 });
+    expect(parseChord('Control+A')).toMatchObject({ code: 'KeyA', modifiers: 2 });
+    expect(parseChord('Control+A').text).toBeUndefined();
+    expect(parseChord('Control++')).toMatchObject({ key: '+', modifiers: 2 });
+    expect(() => parseChord('Hyper+A')).toThrow('Unknown modifier');
+    expect(() => parseChord('Entr')).toThrow('Unknown key');
+  });
+  it('fills in extracted values and complains about unknown ones', () => {
+    expect(interpolate({ action: 'fill', value: 'No {{n}}' }, { n: '7' }).value).toBe('No 7');
+    expect(() => interpolate({ action: 'fill', value: '{{x}}' }, {})).toThrow('"x"');
+  });
+  it('matches text and patterns', () => {
+    expect(matcher('ERR')('an error')).toBe(true);
+    expect(matcher('/^a.c$/i')('ABC')).toBe(true);
+  });
+});
+
+describe('server', () => {
+  it('keeps typed text, scripts and query strings out of the audit log', () => {
+    const line = JSON.stringify(redact({ steps: [{ action: 'fill', value: 'hunter2', ref: 'a1' }], url: 'https://a.com/x?token=abc', expression: 'secret()' }));
+    expect(line).not.toMatch(/hunter2|abc|secret/);
+    expect(line).toContain('"ref":"a1"');
+  });
+  it('gives long batches enough time', () => {
+    expect(timeoutFor('act', { steps: [{ action: 'wait', ms: 30_000 }] })).toBeGreaterThan(60_000);
+  });
+});

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Chromium MCP</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <svg class="cable" viewBox="0 0 320 44" aria-hidden="true">
+        <g class="left"><path d="M0 22H132" /><rect x="128" y="13" width="26" height="18" rx="4" /><path class="pin" d="M154 18h9M154 26h9" /></g>
+        <g class="right"><path d="M320 22H188" /><path class="jack" d="M190 11h-18a4 4 0 0 0-4 4v14a4 4 0 0 0 4 4h18z" /></g>
+      </svg>
+      <label class="switch">
+        <span id="title"></span>
+        <input id="enabled" type="checkbox" role="switch" />
+      </label>
+      <p id="status" role="status"></p>
+      <code id="command" hidden>node ~/.chromium-mcp/app/cli.js install</code>
+    </header>
+    <main>
+      <section id="tabs" hidden>
+        <h2 data-i18n="tabs_title"></h2>
+        <ul id="tab-list"></ul>
+      </section>
+      <section>
+        <h2 data-i18n="blocked_title"></h2>
+        <ul id="blocked"></ul>
+        <button id="block-this" type="button" hidden></button>
+        <form id="add">
+          <input id="host" name="host" placeholder="example.com" autocomplete="off" spellcheck="false" required />
+          <button data-i18n="add"></button>
+        </form>
+        <p class="hint" data-i18n="blocked_hint"></p>
+      </section>
+      <section>
+        <h2><label for="label" data-i18n="name_title"></label></h2>
+        <input id="label" maxlength="40" autocomplete="off" />
+        <p class="hint" data-i18n="name_hint"></p>
+      </section>
+    </main>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
