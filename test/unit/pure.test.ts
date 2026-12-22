@@ -97,6 +97,10 @@ describe('chat', () => {
     expect(['ls', 'git push', 'git push --dry-run'].map((c) => verdict(own, 'shell', c))).toEqual(['ask', 'deny', 'ask']);
     expect([verdict(own, 'webfetch', 'x'), verdict(own, 'read', 'x'), verdict([], 'edit', 'x')]).toEqual(['deny', 'allow', 'ask']);
     expect(verdict([rule('*', '*', 'deny')], 'shell', 'ls')).toBe('deny');
+    for (const [action, gated] of [['sh*', 'shell'], ['e*', 'execute'], ['?hell', 'shell'], ['web*', 'webfetch']] as const) {
+      expect(tighten([rule(action, 'x', 'allow')]).at(-1)).toEqual(rule(gated, 'x', 'ask'));
+    }
+    expect(tighten([rule('read', '*', 'allow')]).at(-1)).toEqual(rule('read', '*', 'allow'));
   });
   it('shows everything that is asked for', () => {
     expect(inputText({ description: 'List files', command: 'ls', dangerouslyDisableSandbox: true }, ['command', 'description'])).toBe('ls\ndangerouslyDisableSandbox: true\ndescription: List files');

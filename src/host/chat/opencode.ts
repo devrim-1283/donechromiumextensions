@@ -13,16 +13,18 @@ const ask = (action: string, resource: string): Rule => ({ action, resource, eff
 const MARK = ask('chromium-mcp', '*');
 const isMark = (r: Rule) => r.action === MARK.action;
 
+/** Actions can have wildcards: * for any text and ? for one character. */
+function covers(pattern: string, action: string): boolean {
+  const source = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*').replaceAll('?', '.');
+  return new RegExp(`^${source}$`, 'i').test(action);
+}
+
 /**
  * Turns "allow" into "ask" for everything that acts, and leaves the rest as it is. The last rule that matches wins,
  * so the order stays and what the user forbids is still forbidden.
  */
 export function tighten(rules: Rule[]): Rule[] {
-  const one = (r: Rule): Rule[] => {
-    if (r.effect !== 'allow') return [r];
-    if (r.action === '*') return [r, ...GATED.map((action) => ask(action, r.resource))];
-    return [GATED.includes(r.action) ? ask(r.action, r.resource) : r];
-  };
+  const one = (r: Rule) => (r.effect === 'allow' ? [r, ...GATED.filter((action) => covers(r.action, action)).map((action) => ask(action, r.resource))] : [r]);
   return [...GATED.map((action) => ask(action, '*')), ...rules.flatMap(one)];
 }
 
