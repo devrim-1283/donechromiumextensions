@@ -128,7 +128,7 @@ export class Rig {
   async stop(): Promise<void> {
     await Promise.all(this.clients.map((c) => c.close().catch(() => undefined)));
     await this.context?.close();
-    rmSync(this.home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    rmSync(this.home, { recursive: true, force: true, maxRetries: 12, retryDelay: 200 });
   }
 }
 

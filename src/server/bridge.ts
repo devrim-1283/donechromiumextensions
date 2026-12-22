@@ -3,7 +3,7 @@ import { connect, type Socket } from 'node:net';
 import { join } from 'node:path';
 import { addressOf, isDead, removeFile } from '../shared/channel.ts';
 import { readLines } from '../shared/framing.ts';
-import { RUN_DIR } from '../shared/paths.ts';
+import { DOCTOR, RUN_DIR } from '../shared/paths.ts';
 import type { BrowserInfo, HostMessage, Reply, Request, SessionRef } from '../shared/protocol.ts';
 
 const CONNECT_WAIT_MS = 4000;
@@ -11,7 +11,7 @@ const CONNECT_WAIT_MS = 4000;
 const NOT_CONNECTED = `No browser is connected.
 1. The browser must be running with the Chromium MCP extension loaded.
 2. The extension must be switched on: click its toolbar icon.
-Run "npx @donedynamics/chromium-mcp doctor" in a terminal to see what is missing.`;
+Run this in a terminal to see what is missing: ${DOCTOR}`;
 
 interface Pending {
   resolve: (r: Reply) => void;

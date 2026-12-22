@@ -18,7 +18,7 @@
     "message": "Hazır. Henüz bağlı ajan yok."
   },
   "host_missing": {
-    "message": "Yerel yardımcı kurulu değil. Terminalde şunu çalıştır, sonra anahtarı kapatıp aç:"
+    "message": "Yerel yardımcı kurulu değil. Buradaki adımlarla kur, sonra anahtarı kapatıp aç:"
   },
   "host_error": {
     "message": "Yerel yardımcıyla bağlantı koptu, yeniden deneniyor. $VALUE$",

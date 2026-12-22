@@ -3,6 +3,7 @@ import { basename } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { DOCTOR } from '../shared/paths.ts';
 import { VERSION, type Reply } from '../shared/protocol.ts';
 import { audit, pruneAudit } from './audit.ts';
 import { Bridge, type Caller } from './bridge.ts';
@@ -114,7 +115,7 @@ async function browser(bridge: Caller, params: Params): Promise<Reply> {
     return { text: `Using ${b.name} ${b.label}.` };
   }
   const list = await bridge.browsers();
-  if (list.length === 0) return { text: 'No browser is connected. Run "npx @donedynamics/chromium-mcp doctor" to see why.' };
+  if (list.length === 0) return { text: `No browser is connected. To see why, run: ${DOCTOR}` };
   const lines = list.map(({ info, selected }) => {
     const old = info.extensionVersion === VERSION ? '' : ` (extension ${info.extensionVersion}, server ${VERSION}: update needed)`;
     return `${selected ? '*' : '-'} ${info.id.slice(0, 8)} ${info.name} ${info.version} "${info.label}"${old}`;

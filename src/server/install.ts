@@ -10,7 +10,7 @@ import { targets } from './register.ts';
 const WINDOWS = process.platform === 'win32';
 const LAUNCHER = join(HOME_DIR, WINDOWS ? 'native-host.bat' : 'native-host');
 const EXTENSION_DIR = join(HOME_DIR, 'extension');
-const REINSTALL = 'Run: npx @donedynamics/chromium-mcp install';
+const REINSTALL = 'Install again: https://github.com/devrim-1283/donechromiumextensions#install';
 
 /** Prefers the PATH entry over the versioned folder, so a Node upgrade does not break the host. */
 function stableNode(): string {

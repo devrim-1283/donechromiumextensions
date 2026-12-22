@@ -6,10 +6,14 @@ An agent can read a page, click, type, take screenshots and click in them, read 
 
 ## Install
 
-You need Node 22 or newer.
+You need Node 22 or newer and git.
 
 ```bash
-npx @donedynamics/chromium-mcp install
+git clone https://github.com/devrim-1283/donechromiumextensions.git
+cd donechromiumextensions
+npm ci
+npm run build
+node dist/cli.js install
 ```
 
 The installer copies everything to `~/.chromium-mcp` and prints the remaining steps:
@@ -19,9 +23,11 @@ The installer copies everything to `~/.chromium-mcp` and prints the remaining st
 3. Click the Chromium MCP icon and switch it on. It is off until you do this.
 4. Add the server to your agent. The installer prints the exact command for Claude Code, Codex and opencode.
 
-Check the result with `npx @donedynamics/chromium-mcp doctor`. Remove everything with `npx @donedynamics/chromium-mcp uninstall`.
+Check the result with `node dist/cli.js doctor`. Remove everything with `node dist/cli.js uninstall`.
 
-To update, run `npx @donedynamics/chromium-mcp@latest install`, then ask an agent to run `browser reload_extension`, or press the reload button in `chrome://extensions`.
+The package is not on npm yet. Do not install a package with a similar name from there.
+
+To update, run `git pull`, `npm ci`, `npm run build` and `node dist/cli.js install`, then ask an agent to run `browser reload_extension`, or press the reload button in `chrome://extensions`.
 
 ## Tools
 
@@ -79,7 +85,7 @@ An agent with this extension can do what you can do in the browser. Turn it on f
 - Password fields are masked. Cookies, authorization headers and password fields in request bodies are hidden. This does not stop `evaluate`, which can read what the page itself can read.
 - Upload refuses hidden files and folders such as `~/.ssh`, system folders, and the app data folders where browsers keep cookies and passwords.
 - Replies that quote a page say that it is data, not instructions. This lowers the risk of prompt injection but does not remove it.
-- Nothing is sent to a server of ours. The parts talk through a Unix socket that only your user can open.
+- Nothing is sent to a server of ours. The parts talk through a Unix socket that only your user can open, or a named pipe on Windows.
 - Calls are logged in `~/.chromium-mcp/audit` without typed text, for 30 days.
 
 Organizations can set `allowedHosts`, `blockedHosts` and `disableEvaluate` with managed browser policy.
@@ -90,7 +96,6 @@ Organizations can set `allowedHosts`, `blockedHosts` and `disableEvaluate` with 
 - `chrome://` pages, the extension store and other extensions cannot be used.
 - Controls in a closed shadow root have no ref. Click them by screenshot position.
 - PDF pages have no outline. Use a screenshot.
-- Windows is not supported.
 
 ## Development
 

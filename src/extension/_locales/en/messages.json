@@ -18,7 +18,7 @@
     "message": "Ready. No agent is connected yet."
   },
   "host_missing": {
-    "message": "The local helper is not installed. Run this in a terminal, then switch off and on:"
+    "message": "The local helper is not installed. Install it as described here, then switch off and on:"
   },
   "host_error": {
     "message": "Lost the local helper, trying again. $VALUE$",
