@@ -1,6 +1,7 @@
-import { readdirSync, unlinkSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { connect, type Socket } from 'node:net';
 import { join } from 'node:path';
+import { addressOf, isDead, removeFile } from '../shared/channel.ts';
 import { readLines } from '../shared/framing.ts';
 import { RUN_DIR } from '../shared/paths.ts';
 import type { BrowserInfo, HostMessage, Reply, Request, SessionRef } from '../shared/protocol.ts';
@@ -10,7 +11,7 @@ const CONNECT_WAIT_MS = 4000;
 const NOT_CONNECTED = `No browser is connected.
 1. The browser must be running with the Chromium MCP extension loaded.
 2. The extension must be switched on: click its toolbar icon.
-Run "node ~/.chromium-mcp/app/cli.js doctor" in a terminal to see what is missing.`;
+Run "npx @donedynamics/chromium-mcp doctor" in a terminal to see what is missing.`;
 
 interface Pending {
   resolve: (r: Reply) => void;
@@ -142,11 +143,16 @@ export class Bridge {
 
   private open(file: string): Promise<void> {
     const path = join(RUN_DIR, file);
+    let address: string;
+    try {
+      address = addressOf(path);
+    } catch {
+      return Promise.resolve();
+    }
     return new Promise((resolve) => {
-      const socket = connect(path);
+      const socket = connect(address);
       socket.once('error', (e: NodeJS.ErrnoException) => {
-        // A host that was killed leaves its socket file behind.
-        if (e.code === 'ECONNREFUSED') tryUnlink(path);
+        if (isDead(e.code)) removeFile(path);
         resolve();
       });
       socket.once('connect', () => {
@@ -167,14 +173,6 @@ async function pause(ms: number): Promise<true> {
 function matches(b: BrowserInfo, query: string): boolean {
   const q = query.toLowerCase();
   return b.id.startsWith(q) || b.label.toLowerCase() === q || b.name.toLowerCase() === q;
-}
-
-function tryUnlink(path: string): void {
-  try {
-    unlinkSync(path);
-  } catch {
-    // Another server removed it first.
-  }
 }
 
 async function waitFor(done: () => boolean, ms: number): Promise<void> {

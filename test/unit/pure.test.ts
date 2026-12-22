@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { FrameReader, readLines, writeFrame } from '../../src/shared/framing.ts';
 import { redact } from '../../src/server/audit.ts';
 import { runOf, timeoutFor } from '../../src/server/serve.ts';
-import { checkUploadPath } from '../../src/server/upload.ts';
+import { batchScript } from '../../src/server/install.ts';
+import { checkUploadPath, isPrivate } from '../../src/server/upload.ts';
 import { idleLimit } from '../../src/extension/cleanup.ts';
 import { interpolate } from '../../src/extension/actions.ts';
 import { matcher } from '../../src/extension/console.ts';
@@ -26,6 +27,20 @@ describe('runOf', () => {
   });
   it('does not take the id of the Claude Code that started another program', () => {
     expect(runOf('codex-mcp-client', undefined, env)).toBeUndefined();
+  });
+});
+
+describe('isPrivate', () => {
+  it.runIf(process.platform !== 'win32')('refuses app data and allows documents', () => {
+    const at = (path: string) => isPrivate(`/Users/me/${path}`, '/Users/me');
+    expect(['Library/Cookies/Cookies.binarycookies', 'AppData/Roaming/x', '.ssh/id'].map(at)).toEqual([true, true, true]);
+    expect(['Documents/cv.pdf', 'Library/Mobile Documents/a.pdf', 'AppData/Local/Temp/a.png', 'Library.pdf'].map(at)).toEqual([false, false, false, false]);
+  });
+});
+
+describe('batchScript', () => {
+  it('quotes the path of node', () => {
+    expect(batchScript('C:\\Program Files\\100%\\node.exe')).toContain('\r\n"C:\\Program Files\\100%%\\node.exe" "%~dp0app\\cli.js" host\r\n');
   });
 });
 

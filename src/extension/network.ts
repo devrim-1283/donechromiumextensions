@@ -13,6 +13,8 @@ export interface NetEntry {
   method: string;
   type: string;
   started: number;
+  /** Wall clock, for telling how long it has been open. */
+  since: number;
   ended?: number;
   status?: number;
   statusText?: string;
@@ -65,8 +67,8 @@ export class NetworkBuffer {
     return this.entries.filter((e) => !offLimits(e.site) && !offLimits(e.url));
   }
 
-  private add(e: Omit<NetEntry, 'n' | 'size' | 'cached' | 'frames' | 'responseHeaders'>): NetEntry {
-    const entry: NetEntry = { ...e, n: ++this.last, size: 0, cached: false, frames: [], responseHeaders: {} };
+  private add(e: Omit<NetEntry, 'n' | 'since' | 'size' | 'cached' | 'frames' | 'responseHeaders'>): NetEntry {
+    const entry: NetEntry = { ...e, n: ++this.last, since: Date.now(), size: 0, cached: false, frames: [], responseHeaders: {} };
     this.entries.push(entry);
     this.open.set(e.id, entry);
     if (this.entries.length > MAX) this.open.delete(this.entries.shift()!.id);
@@ -142,10 +144,11 @@ export class NetworkBuffer {
     if (e.frames.length > 100) e.frames.shift();
   }
 
-  /** Requests started after n that the page is still waiting for. */
-  busy(since: number): number {
+  /** Requests started after n that the page is still waiting for, without those open for longer than patience. */
+  busy(since: number, patience = Infinity): number {
     let count = 0;
-    for (const e of this.open.values()) if (e.n > since && !LONG_LIVED.has(e.type)) count++;
+    const oldest = Date.now() - patience;
+    for (const e of this.open.values()) if (e.n > since && e.since >= oldest && !LONG_LIVED.has(e.type)) count++;
     return count;
   }
 

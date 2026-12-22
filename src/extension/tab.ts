@@ -390,14 +390,17 @@ export async function within<T>(work: Promise<T>, ms: number, message: string): 
 
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** Waits until a navigation has parsed and the requests it or an action caused have calmed down. */
-export async function settle(tab: Tab, from: { navigations: number; request: number }, maxMs: number): Promise<void> {
+/**
+ * Waits until a navigation has parsed and the requests it or an action caused have calmed down.
+ * After patience, a request that never ends, such as a long poll, no longer counts.
+ */
+export async function settle(tab: Tab, from: { navigations: number; request: number }, maxMs: number, patience?: number): Promise<void> {
   const end = Date.now() + maxMs;
   await sleep(40);
   let quietSince = Date.now();
   while (Date.now() < end && !tab.dialog) {
     const navigating = tab.loading && !tab.domReady;
-    const busy = navigating || tab.network.busy(from.request) > 0;
+    const busy = navigating || tab.network.busy(from.request, patience) > 0;
     if (busy) quietSince = Date.now();
     const need = tab.navigations > from.navigations ? 150 : 40;
     if (Date.now() - quietSince >= need) return;

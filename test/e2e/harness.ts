@@ -14,11 +14,14 @@ import { chromium, type BrowserContext } from 'playwright-core';
 const ROOT = join(import.meta.dirname, '../..');
 const CLI = join(ROOT, 'dist/cli.js');
 
+const CACHES: Record<string, string> = { darwin: 'Library/Caches', win32: 'AppData/Local', linux: '.cache' };
+
 export function findBrowser(): string {
   if (process.env['BROWSER_PATH']) return process.env['BROWSER_PATH'];
-  const base = process.platform === 'darwin' ? join(homedir(), 'Library/Caches/ms-playwright') : join(homedir(), '.cache/ms-playwright');
+  const base = join(homedir(), CACHES[process.platform]!, 'ms-playwright');
   const dir = readdirSync(base).filter((d) => /^chromium-\d+$/.test(d)).sort().at(-1)!;
   if (process.platform === 'linux') return join(base, dir, readdirSync(join(base, dir)).find((d) => d.startsWith('chrome-linux'))!, 'chrome');
+  if (process.platform === 'win32') return join(base, dir, readdirSync(join(base, dir)).find((d) => d.startsWith('chrome-win'))!, 'chrome.exe');
   const mac = readdirSync(join(base, dir)).find((d) => d.startsWith('chrome-mac'))!;
   const app = readdirSync(join(base, dir, mac)).find((d) => d.endsWith('.app'))!;
   const bin = join(base, dir, mac, app, 'Contents/MacOS');

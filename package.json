@@ -25,14 +25,12 @@
     "lint": "eslint .",
     "test": "vitest run test/unit",
     "test:e2e": "npm run build && vitest run test/e2e",
-    "check": "npm run typecheck && npm run lint && npm test && npm run test:e2e"
-  },
-  "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.3",
-    "zod": "^4.6.7"
+    "check": "npm run typecheck && npm run lint && npm test && npm run test:e2e",
+    "prepublishOnly": "npm run check"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@types/chrome": "^0.3.10",
     "@types/node": "^22.20.8",
     "esbuild": "^0.28.2",
@@ -40,6 +38,24 @@
     "playwright-core": "^1.66.1",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.77.0",
-    "vitest": "^5.1.2"
-  }
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "browser",
+    "chrome",
+    "chromium",
+    "extension",
+    "automation",
+    "claude",
+    "codex",
+    "opencode"
+  ],
+  "homepage": "https://github.com/devrim-1283/chromium-mcp#readme",
+  "bugs": "https://github.com/devrim-1283/chromium-mcp/issues"
 }

@@ -143,7 +143,7 @@ async function move(ctx: Context, p: TabsParams, start: (tab: Tab) => Promise<un
     await start(tab);
     // Moving within a single-page app changes the address without loading a page.
     await waitForNavigation(tab, from.navigations, p.action === 'reload' ? 30_000 : 1500).catch(() => undefined);
-    await settle(tab, from, 6000);
+    await settle(tab, from, 6000, 2000);
     return pageReply(ctx, tab, p.action === 'reload' ? 'Reloaded.' : `Went ${p.action}.`);
   });
 }

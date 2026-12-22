@@ -115,7 +115,7 @@ async function browser(bridge: Bridge, params: Params): Promise<Reply> {
     return { text: `Using ${b.name} ${b.label}.` };
   }
   const list = await bridge.browsers();
-  if (list.length === 0) return { text: 'No browser is connected. Run "node ~/.chromium-mcp/app/cli.js doctor" to see why.' };
+  if (list.length === 0) return { text: 'No browser is connected. Run "npx @donedynamics/chromium-mcp doctor" to see why.' };
   const lines = list.map(({ info, selected }) => {
     const old = info.extensionVersion === VERSION ? '' : ` (extension ${info.extensionVersion}, server ${VERSION}: update needed)`;
     return `${selected ? '*' : '-'} ${info.id.slice(0, 8)} ${info.name} ${info.version} "${info.label}"${old}`;

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { realpathSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { open } from 'node:fs/promises';
-import { basename, extname, resolve, sep } from 'node:path';
+import { basename, extname, relative, resolve, sep } from 'node:path';
 import type { Reply } from '../shared/protocol.ts';
 import type { Bridge } from './bridge.ts';
 
@@ -16,11 +17,21 @@ const MIME: Record<string, string> = {
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 };
 
+/** Browsers and mail programs keep cookies and passwords here. The exceptions hold ordinary documents. */
+const APP_DATA = [/^Library\/(?!Mobile Documents\/|CloudStorage\/)/, /^AppData\/(?!Local\/Temp\/)/i];
+
+export function isPrivate(real: string, home = realpathSync.native(homedir())): boolean {
+  if (real.split(sep).some((part) => part.startsWith('.'))) return true;
+  const inHome = relative(home, real).replaceAll(sep, '/');
+  return APP_DATA.some((folder) => folder.test(inHome));
+}
+
 /** A page must not be able to talk the model into uploading ~/.ssh or a .env file. */
 export function checkUploadPath(path: string): string {
-  const real = realpathSync(resolve(path));
-  if (real.split(sep).some((part) => part.startsWith('.'))) {
-    throw new Error(`Refused: ${path} is a hidden file or sits in a hidden folder. Copy it elsewhere first.`);
+  // The native variant also expands the short names of Windows, such as APPDAT~1.
+  const real = realpathSync.native(resolve(path));
+  if (isPrivate(real)) {
+    throw new Error(`Refused: ${path} is hidden, or sits in a hidden or an app data folder. Copy it elsewhere first.`);
   }
   const stat = statSync(real);
   if (!stat.isFile()) throw new Error(`${path} is not a file.`);
