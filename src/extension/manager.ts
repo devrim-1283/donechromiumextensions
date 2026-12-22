@@ -72,6 +72,8 @@ async function blank(tabId: number): Promise<void> {
   }
 }
 
+const canAttach = (url = '') => !offLimits(url) && /^(https?:|about:blank)/.test(url);
+
 /** Taking over a tab closes the page in it, so settings, local files and blocked sites stay as they are. */
 function assertUsable({ id, url = '' }: chrome.tabs.Tab): void {
   const reason = offLimits(url);
@@ -126,10 +128,9 @@ export class Context {
     const info = tabId === undefined ? null : await chrome.tabs.get(tabId).catch(() => null);
     if (!info && id !== undefined) throw new Error(`Tab ${id} is closed. Use tabs list.`);
     if (!info) return attach((await this.open()).id!);
-    if (!this.session.tabs.some((t) => t.tabId === info.id)) assertUsable(info);
     await this.claim(info);
     // A page the debugger must not or cannot attach to is left first.
-    if (offLimits(info.url) || !/^(https?:|about:blank)/.test(info.url ?? '')) await blank(info.id!);
+    if (!canAttach(info.url)) await blank(info.id!);
     try {
       const tab = await attach(info.id!);
       if (!tab.crashed) await within(tab.send('Page.enable'), 2000, 'no answer');
@@ -150,6 +151,7 @@ export class Context {
   async claim(info: chrome.tabs.Tab, force = false): Promise<void> {
     const owner = await ownerOf(info.id!);
     if (owner?.id === this.session.id) return;
+    assertUsable(info);
     if (owner && !force && inUse(owner.id)) {
       throw new Error(`Tab ${info.id} is in use by session "${owner.name}". Work in it together with sessions resume ${owner.id}, or take it with tabs select and force:true.`);
     }
