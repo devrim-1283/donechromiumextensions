@@ -46,7 +46,7 @@ Sessions are kept by the extension, not by the agent. Every agent on the compute
 
 - `sessions list` shows them. `sessions resume` brings one back and reopens missing tabs.
 - Several agents can use one session at the same time. Each has its own current tab, and each reply starts with what the others did meanwhile.
-- The popup lists every agent that uses this browser: program, folder, conversation id, last request and tabs. Claude Code, opencode and Antigravity (`agy`) give their conversation id; other programs appear with name and folder.
+- A click on the toolbar icon opens a side panel. It lists every agent that uses this browser: program, folder, conversation id, last request and tabs. Claude Code, opencode and Antigravity (`agy`) give their conversation id; other programs appear with name and folder.
 - Tabs do not pile up. Opening a page that the session already has open goes to that tab. A tab an agent opened and did not use for 10 minutes is closed, except its current one. After an agent leaves, its tabs stay for 1 to 10 minutes, or 60 if it saved the session; `resume` opens them again. Your own tabs and the tab on screen are never closed.
 - `sessions save` stores a note for whoever continues.
 
@@ -63,7 +63,7 @@ All tests run on Linux and Windows for every change, and on macOS before a relea
 
 An agent with this extension can do what you can do in the browser. Turn it on for work you would let the agent do.
 
-- The switch in the popup is off by default. Switching it off stops running work at once. So does "Cancel" on the browser's debugging bar.
+- The switch in the panel is off by default. Switching it off stops running work at once. So does "Cancel" on the browser's debugging bar.
 - Blocked sites cannot be opened, read or restored, also when they are inside a frame or reached by a link. Their console messages and requests are not shown.
 - Only `http` and `https` pages can be used.
 - Password fields are masked. Cookies, authorization headers and password fields in request bodies are hidden. This does not stop `evaluate`, which can read what the page itself can read.
@@ -98,7 +98,7 @@ agent ── stdio ── server ── Unix socket ── native host ── ex
 
 - `src/server`: MCP tools, bridge to browsers, installer, audit log
 - `src/host`: native messaging host, one per browser profile
-- `src/extension`: sessions, policy, debugger, tools, popup
+- `src/extension`: sessions, policy, debugger, tools, side panel
 - `src/agent`: code that runs in the page, in an isolated world
 
 ## License

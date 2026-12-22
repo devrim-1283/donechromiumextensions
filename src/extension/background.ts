@@ -26,13 +26,14 @@ chrome.webNavigation.onCreatedNavigationTarget.addListener((d) => expectTab(adop
 chrome.tabs.onActivated.addListener(({ windowId, tabId }) => {
   shown.set(windowId, [shown.get(windowId)?.[1], tabId]);
 });
-// Only the popup asks.
+// Only the panel asks.
 chrome.runtime.onMessage.addListener((_msg, _sender, reply) => {
   void agents().then(reply, () => reply([]));
   return true;
 });
 chrome.runtime.onStartup.addListener(() => void forgetTabIds().then(connect));
 chrome.runtime.onInstalled.addListener(() => void connect());
+void openFromToolbar();
 chrome.alarms.onAlarm.addListener(() => {
   void connect();
   void closeUnused();
@@ -45,6 +46,15 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 void chrome.alarms.create('connect', { periodInMinutes: 0.5 });
 void connect();
+
+/** The toolbar icon opens the side panel. Browsers without one, such as Opera, show the same page as a popup. */
+async function openFromToolbar(): Promise<void> {
+  try {
+    await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+  } catch {
+    await chrome.action.setPopup({ popup: 'panel.html' });
+  }
+}
 
 /**
  * A tab that a session's page opened joins that session.

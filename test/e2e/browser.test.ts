@@ -361,21 +361,26 @@ describe('tabs and sessions', () => {
       await stays.client.close();
     }
   });
-  it('shows in the popup which agent works where', async () => {
+  it('opens the side panel from the toolbar', async () => {
+    const worker = await rig.worker();
+    expect(await worker.evaluate(() => chrome.sidePanel.getPanelBehavior())).toEqual({ openPanelOnActionClick: true });
+    expect(await worker.evaluate(() => chrome.sidePanel.getOptions({}))).toMatchObject({ path: 'panel.html', enabled: true });
+  });
+  it('shows in the panel which agent works where', async () => {
     const claude = await rig.client('claude run', 'claude-code', { CLAUDE_CODE_SESSION_ID: 'claude-session-1' });
     const opencode = await rig.client('opencode run', 'opencode');
     await claude.call('navigate', { url: `${site.url}/second.html` });
     await opencode.client.callTool({ name: 'tabs', arguments: { action: 'open', url: site.url }, _meta: { 'ai.opencode/sessionID': 'ses_42' } });
 
-    const popup = await rig.context.newPage();
-    await popup.goto(`chrome-extension://${EXTENSION_ID}/popup.html`);
-    const row = (text: string) => popup.locator('#agent-list > li', { hasText: text });
+    const panel = await rig.context.newPage();
+    await panel.goto(`chrome-extension://${EXTENSION_ID}/panel.html`);
+    const row = (text: string) => panel.locator('#agent-list > li', { hasText: text });
     await row('claude-session-1').waitFor();
     expect(await row('claude-session-1').innerText()).toMatch(/Claude Code[^]*Second/);
     expect(await row('ses_42').innerText()).toMatch(/opencode[^]*Fixture/);
 
     const waiting = claude.act({ action: 'wait', ms: 4000 });
-    await popup.locator('li.busy', { hasText: 'claude-session-1' }).waitFor({ timeout: 3000 });
+    await panel.locator('li.busy', { hasText: 'claude-session-1' }).waitFor({ timeout: 3000 });
     await waiting;
     // Leaving in the middle of a request must not leave a ghost behind.
     void claude.act({ action: 'wait', ms: 3000 }).catch(() => undefined);
@@ -383,8 +388,8 @@ describe('tabs and sessions', () => {
     await claude.client.close();
     await opencode.client.close();
     await new Promise((r) => setTimeout(r, 4500));
-    expect(await popup.locator('#agent-list').innerText()).not.toMatch(/claude-session-1|ses_42/);
-    await popup.close();
+    expect(await panel.locator('#agent-list').innerText()).not.toMatch(/claude-session-1|ses_42/);
+    await panel.close();
   });
   it('sends an unchanged picture once per client', async () => {
     await c.call('navigate', { url: `${site.url}/second.html` });

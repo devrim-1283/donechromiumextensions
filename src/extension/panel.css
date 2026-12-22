@@ -11,9 +11,9 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { width: 320px; margin: 0; background: var(--panel); color: var(--ink); font: 13px/1.45 system-ui, sans-serif; }
+body { min-width: 300px; min-height: 100vh; margin: 0; background: var(--panel); color: var(--ink); font: 13px/1.45 system-ui, sans-serif; }
 header { padding: 14px 0 16px; background: var(--ground); }
-.cable { display: block; width: 320px; height: 44px; margin-bottom: 12px; overflow: hidden; }
+.cable { display: block; width: 100%; height: 44px; margin-bottom: 12px; overflow: hidden; }
 .cable path, .cable rect { fill: none; stroke: var(--soft); stroke-width: 3; }
 .cable rect, .cable .jack { fill: var(--soft); stroke: none; }
 .cable .pin { stroke-width: 2.5; }
