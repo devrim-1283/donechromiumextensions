@@ -1,6 +1,7 @@
-import { readdirSync, unlinkSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { connect, type Socket } from 'node:net';
 import { join } from 'node:path';
+import { addressOf, isDead, removeFile } from '../shared/channel.ts';
 import { readLines } from '../shared/framing.ts';
 import { RUN_DIR } from '../shared/paths.ts';
 import type { BrowserInfo, HostMessage, Reply, Request, SessionRef } from '../shared/protocol.ts';
@@ -10,7 +11,7 @@ const CONNECT_WAIT_MS = 4000;
 const NOT_CONNECTED = `No browser is connected.
 1. The browser must be running with the Chromium MCP extension loaded.
 2. The extension must be switched on: click its toolbar icon.
-Run "node ~/.chromium-mcp/app/cli.js doctor" in a terminal to see what is missing.`;
+Run "npx @donedynamics/chromium-mcp doctor" in a terminal to see what is missing.`;
 
 interface Pending {
   resolve: (r: Reply) => void;
@@ -33,7 +34,10 @@ class HostLink {
   ) {
     readLines(socket, (line) => this.onMessage(JSON.parse(line) as HostMessage));
     socket.on('close', () => {
-      for (const p of this.pending.values()) p.reject(new Error('The browser disconnected during this call.'));
+      for (const p of this.pending.values()) {
+        clearTimeout(p.timer);
+        p.reject(new Error('The browser disconnected during this call.'));
+      }
       this.pending.clear();
       onClose();
     });
@@ -64,7 +68,11 @@ class HostLink {
   }
 }
 
+/** One conversation of the program behind this server. */
+export type Caller = Pick<Bridge, 'session' | 'call' | 'browsers' | 'select'>;
+
 export class Bridge {
+  private opening = new Map<string, Promise<void>>();
   private links = new Map<string, HostLink>();
   private nextId = 1;
   private selected = process.env['CHROMIUM_MCP_BROWSER'];
@@ -90,9 +98,20 @@ export class Bridge {
     return found[0]!.browser!;
   }
 
-  async call(method: string, params: Record<string, unknown>, opts: CallOptions = {}): Promise<Reply> {
+  /** The same connection, for one conversation: several can call at the same time. */
+  as(run: string | undefined): Caller {
+    const session = { ...this.session, run };
+    return {
+      session,
+      call: (method, params, opts) => this.call(method, params, opts, session),
+      browsers: () => this.browsers(),
+      select: (query) => this.select(query),
+    };
+  }
+
+  async call(method: string, params: Record<string, unknown>, opts: CallOptions = {}, session = this.session): Promise<Reply> {
     const link = await this.link();
-    const req: Request = { t: 'req', id: this.nextId++, method, params, session: this.session };
+    const req: Request = { t: 'req', id: this.nextId++, method, params, session };
     return link.send(req, opts.timeoutMs ?? 60_000);
   }
 
@@ -137,16 +156,24 @@ export class Bridge {
     } catch {
       return;
     }
-    await Promise.all(files.filter((f) => !this.links.has(f)).map((f) => this.open(f)));
+    await Promise.all(files.filter((f) => !this.links.has(f)).map((f) => this.openOnce(f)));
+  }
+
+  /** Calls that start together share one connection. */
+  private openOnce(file: string): Promise<void> {
+    const running = this.opening.get(file) ?? this.open(file).finally(() => this.opening.delete(file));
+    this.opening.set(file, running);
+    return running;
   }
 
   private open(file: string): Promise<void> {
     const path = join(RUN_DIR, file);
+    const address = addressOf(path);
+    if (!address) return Promise.resolve();
     return new Promise((resolve) => {
-      const socket = connect(path);
+      const socket = connect(address);
       socket.once('error', (e: NodeJS.ErrnoException) => {
-        // A host that was killed leaves its socket file behind.
-        if (e.code === 'ECONNREFUSED') tryUnlink(path);
+        if (isDead(e.code)) removeFile(path);
         resolve();
       });
       socket.once('connect', () => {
@@ -167,14 +194,6 @@ async function pause(ms: number): Promise<true> {
 function matches(b: BrowserInfo, query: string): boolean {
   const q = query.toLowerCase();
   return b.id.startsWith(q) || b.label.toLowerCase() === q || b.name.toLowerCase() === q;
-}
-
-function tryUnlink(path: string): void {
-  try {
-    unlinkSync(path);
-  } catch {
-    // Another server removed it first.
-  }
 }
 
 async function waitFor(done: () => boolean, ms: number): Promise<void> {

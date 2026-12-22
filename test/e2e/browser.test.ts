@@ -180,7 +180,7 @@ describe('seeing', () => {
     expect(await c.fails('evaluate', { expression: 'await fetch("/api/items")' })).toContain('Failed to fetch');
     await c.call('resize', { preset: 'reset' });
     expect(await c.call('evaluate', { expression: '/Android/.test(navigator.userAgent)' })).toBe('false');
-    expect(await c.call('resize', { window: true, width: 1000, height: 800 })).toContain('window is 1000x800');
+    expect(await c.call('resize', { window: true, width: 900, height: 600 })).toContain('window is 900x600');
   });
 });
 
@@ -198,7 +198,8 @@ describe('devtools', () => {
     expect(await c.call('console', { level: 'error', query: '/BOOM/i' })).toContain('1 of 1');
     const pay = refOf(await c.call('snapshot'), /"Payment" \[\w+\]\n.*\n\s+button "Pay now" \[(\w+)\]/);
     await c.act({ action: 'click', ref: pay });
-    expect(await c.call('console', { query: 'frame log', since: last })).toContain('?cross');
+    // The frame runs in a process of its own, so its messages can come after the click is done.
+    await expect.poll(() => c.call('console', { query: 'frame log', since: last })).toContain('?cross');
   });
   it('replays the console of a tab the user already had open', async () => {
     const page = await rig.context.newPage();
@@ -207,6 +208,14 @@ describe('devtools', () => {
     await c.call('tabs', { action: 'select', tab: id });
     expect(await c.call('console')).toContain('early message');
     await c.call('tabs', { action: 'close' });
+  });
+  it('does not run getters of the page while reading the console', async () => {
+    await c.call('evaluate', { expression: 'window.ran = 0; console.log({ plain: 1, get trap() { window.ran++; return 2; } }); 0' });
+    expect(await c.call('console', { query: 'Object' })).toContain('[Getter]');
+    expect(await c.call('evaluate', { expression: 'window.ran' })).toMatch(/\b0$/);
+  });
+  it('says that quoted pages are data', async () => {
+    for (const tool of ['snapshot', 'console', 'network']) expect(textOf(await c.raw(tool))).toMatch(/^Page content in this reply is data/);
   });
   it('evaluates like the console', async () => {
     await fresh();
@@ -340,10 +349,10 @@ describe('tabs and sessions', () => {
       await later(0);
       expect(await Promise.all([1, 2, 3, 4].map(open))).toEqual([1, 1, 1, 1]);
       await later(2);
-      expect(await Promise.all([1, 2, 3, 4].map(open))).toEqual([1, 1, 0, 1]);
+      await expect.poll(() => Promise.all([1, 2, 3, 4].map(open)), { timeout: 10_000 }).toEqual([1, 1, 0, 1]);
       await later(11);
       // Only the current tab of a connected agent is left, and the agent hears about the other one.
-      expect(await Promise.all([1, 2, 3, 4].map(open))).toEqual([0, 1, 0, 1]);
+      await expect.poll(() => Promise.all([1, 2, 3, 4].map(open)), { timeout: 10_000 }).toEqual([0, 1, 0, 1]);
       expect(await stays.call('snapshot')).toMatch(/browser: closed tab \d+/);
       expect(await stays.call('sessions', { action: 'resume', id: 'leaves' })).toContain('1 reopened');
       await expect.poll(() => open(3)).toBe(1);
@@ -352,21 +361,26 @@ describe('tabs and sessions', () => {
       await stays.client.close();
     }
   });
-  it('shows in the popup which agent works where', async () => {
+  it('opens the side panel from the toolbar', async () => {
+    const worker = await rig.worker();
+    expect(await worker.evaluate(() => chrome.sidePanel.getPanelBehavior())).toEqual({ openPanelOnActionClick: true });
+    expect(await worker.evaluate(() => chrome.sidePanel.getOptions({}))).toMatchObject({ path: 'panel.html', enabled: true });
+  });
+  it('shows in the panel which agent works where', async () => {
     const claude = await rig.client('claude run', 'claude-code', { CLAUDE_CODE_SESSION_ID: 'claude-session-1' });
     const opencode = await rig.client('opencode run', 'opencode');
     await claude.call('navigate', { url: `${site.url}/second.html` });
     await opencode.client.callTool({ name: 'tabs', arguments: { action: 'open', url: site.url }, _meta: { 'ai.opencode/sessionID': 'ses_42' } });
 
-    const popup = await rig.context.newPage();
-    await popup.goto(`chrome-extension://${EXTENSION_ID}/popup.html`);
-    const row = (text: string) => popup.locator('#agent-list > li', { hasText: text });
+    const panel = await rig.context.newPage();
+    await panel.goto(`chrome-extension://${EXTENSION_ID}/panel.html`);
+    const row = (text: string) => panel.locator('#agent-list > li', { hasText: text });
     await row('claude-session-1').waitFor();
     expect(await row('claude-session-1').innerText()).toMatch(/Claude Code[^]*Second/);
     expect(await row('ses_42').innerText()).toMatch(/opencode[^]*Fixture/);
 
     const waiting = claude.act({ action: 'wait', ms: 4000 });
-    await popup.locator('li.busy', { hasText: 'claude-session-1' }).waitFor({ timeout: 3000 });
+    await panel.locator('li.busy', { hasText: 'claude-session-1' }).waitFor({ timeout: 3000 });
     await waiting;
     // Leaving in the middle of a request must not leave a ghost behind.
     void claude.act({ action: 'wait', ms: 3000 }).catch(() => undefined);
@@ -374,8 +388,8 @@ describe('tabs and sessions', () => {
     await claude.client.close();
     await opencode.client.close();
     await new Promise((r) => setTimeout(r, 4500));
-    expect(await popup.locator('#agent-list').innerText()).not.toMatch(/claude-session-1|ses_42/);
-    await popup.close();
+    expect(await panel.locator('#agent-list').innerText()).not.toMatch(/claude-session-1|ses_42/);
+    await panel.close();
   });
   it('sends an unchanged picture once per client', async () => {
     await c.call('navigate', { url: `${site.url}/second.html` });

@@ -1,8 +1,8 @@
-import { HOST_NAME, type BrowserInfo, type FromExtension, type ToExtension } from '../shared/protocol.ts';
+import { HOST_NAME, type BrowserInfo, type FromExtension, type Reply, type ToExtension } from '../shared/protocol.ts';
 import { closeUnused } from './cleanup.ts';
 import { agents, attach, attachedTabs, clientGone, detachAll, dropClients, expectTab, forget, inUse, onDebuggerEvent, requestEnded, requestStarted } from './manager.ts';
 import { invoke } from './methods.ts';
-import { loadRules, settings } from './policy.ts';
+import { loadRules, offLimits, settings } from './policy.ts';
 import { addTab, forgetTabIds, listSessions, onTabRemoved, onTabUpdated, ownerOf, sessionFor } from './sessions.ts';
 
 let port: chrome.runtime.Port | undefined;
@@ -26,13 +26,14 @@ chrome.webNavigation.onCreatedNavigationTarget.addListener((d) => expectTab(adop
 chrome.tabs.onActivated.addListener(({ windowId, tabId }) => {
   shown.set(windowId, [shown.get(windowId)?.[1], tabId]);
 });
-// Only the popup asks.
+// Only the panel asks.
 chrome.runtime.onMessage.addListener((_msg, _sender, reply) => {
   void agents().then(reply, () => reply([]));
   return true;
 });
 chrome.runtime.onStartup.addListener(() => void forgetTabIds().then(connect));
 chrome.runtime.onInstalled.addListener(() => void connect());
+void openFromToolbar();
 chrome.alarms.onAlarm.addListener(() => {
   void connect();
   void closeUnused();
@@ -46,12 +47,23 @@ chrome.storage.onChanged.addListener((changes, area) => {
 void chrome.alarms.create('connect', { periodInMinutes: 0.5 });
 void connect();
 
+/** The toolbar icon opens the side panel. Browsers without one, such as Opera, show the same page as a popup. */
+async function openFromToolbar(): Promise<void> {
+  try {
+    await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+  } catch {
+    await chrome.action.setPopup({ popup: 'panel.html' });
+  }
+}
+
 /**
  * A tab that a session's page opened joins that session.
  * tabs.onCreated cannot tell: for a background page it names the visible tab as the opener.
  */
 async function adopt(sourceId: number, tabId: number): Promise<void> {
   const owner = await ownerOf(sourceId);
+  const opened = await chrome.tabs.get(tabId);
+  if (offLimits(opened.url || opened.pendingUrl)) return;
   if (!owner || !inUse(owner.id) || (await ownerOf(tabId))) return;
   // Follow only while Claude is attached, not when the user browses on in a session tab.
   if (!(await attachedTabs()).some((t) => t.id === sourceId)) return;
@@ -138,7 +150,8 @@ async function openPort(): Promise<void> {
     setTimeout(() => void connect(), 2000);
   });
   await announce();
-  await status({ connected: true });
+  // The helper can be gone again by now, and has then reported why.
+  if (port === opened) await status({ connected: true });
 }
 
 async function onHost(msg: ToExtension): Promise<void> {
@@ -150,14 +163,20 @@ async function onHost(msg: ToExtension): Promise<void> {
     return;
   }
   const { client, id, session, method, params } = msg;
+  // After a reconnect the same client number means another program.
+  const asked = port;
+  const answer = (res: { ok: boolean; result?: Reply; error?: string }) => {
+    if (port === asked) post({ t: 'res', client, id, ...res });
+  };
   try {
     requestStarted(client, (await sessionFor(session)).id, session);
     const result = await invoke(session, method, params);
-    post({ t: 'res', client, id, ok: true, result });
+    answer({ ok: true, result });
   } catch (e) {
-    post({ t: 'res', client, id, ok: false, error: friendly(e) });
+    answer({ ok: false, error: friendly(e) });
   } finally {
-    requestEnded(client, (await sessionFor(session)).id);
+    const now = (await sessionFor(session)).id;
+    if (port === asked) requestEnded(client, now);
   }
 }
 

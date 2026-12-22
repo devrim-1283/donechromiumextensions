@@ -1,5 +1,5 @@
 import type { Agent, SessionRef } from '../shared/protocol.ts';
-import { assertUrl, settings } from './policy.ts';
+import { assertUrl, offLimits, settings } from './policy.ts';
 import { addTab, changed, listSessions, openTab, ownerOf, seatOf, sessionFor, type Seat, type Session } from './sessions.ts';
 import { CRASHED, Tab, within } from './tab.ts';
 
@@ -42,6 +42,9 @@ export function attach(tabId: number): Promise<Tab> {
   return t;
 }
 
+const START_MS = 20_000;
+const NO_START = 'The page does not answer. Go to another address in this tab, or close it.';
+
 async function start(tabId: number): Promise<Tab> {
   // A long batch must not attach again after the user switched off.
   if (!(await settings()).enabled) throw new Error('The user switched browser access off.');
@@ -50,12 +53,12 @@ async function start(tabId: number): Promise<Tab> {
   const tab = new Tab(tabId, Number(stored[key]), (n) => void chrome.storage.session.set({ [key]: n }));
   live.set(tabId, tab);
   try {
-    await tab.start();
+    await within(tab.start(), START_MS, NO_START);
   } catch (e) {
     // The worker restarted while still attached: the old connection is unusable, so replace it.
-    if (!/already attached/i.test(String(e))) throw e;
     await chrome.debugger.detach({ tabId }).catch(() => undefined);
-    await tab.start();
+    if (!/already attached/i.test(String(e))) throw e;
+    await within(tab.start(), START_MS, NO_START);
   }
   return tab;
 }
@@ -67,6 +70,15 @@ async function blank(tabId: number): Promise<void> {
     const { url, status } = await chrome.tabs.get(tabId);
     if (url === 'about:blank' && status === 'complete') return;
   }
+}
+
+const canAttach = (url = '') => !offLimits(url) && /^(https?:|about:blank)/.test(url);
+
+/** Taking over a tab closes the page in it, so settings, local files and blocked sites stay as they are. */
+function assertUsable({ id, url = '' }: chrome.tabs.Tab): void {
+  const reason = offLimits(url);
+  if (reason) throw new Error(reason);
+  if (/^(file|chrome-extension):/.test(url)) throw new Error(`Tab ${id} shows a local or extension page. Open a new tab instead.`);
 }
 
 export class Context {
@@ -117,7 +129,8 @@ export class Context {
     if (!info && id !== undefined) throw new Error(`Tab ${id} is closed. Use tabs list.`);
     if (!info) return attach((await this.open()).id!);
     await this.claim(info);
-    if (!/^(https?:|about:blank)/.test(info.url ?? '')) await blank(info.id!);
+    // A page the debugger must not or cannot attach to is left first.
+    if (!canAttach(info.url)) await blank(info.id!);
     try {
       const tab = await attach(info.id!);
       if (!tab.crashed) await within(tab.send('Page.enable'), 2000, 'no answer');
@@ -138,6 +151,7 @@ export class Context {
   async claim(info: chrome.tabs.Tab, force = false): Promise<void> {
     const owner = await ownerOf(info.id!);
     if (owner?.id === this.session.id) return;
+    assertUsable(info);
     if (owner && !force && inUse(owner.id)) {
       throw new Error(`Tab ${info.id} is in use by session "${owner.name}". Work in it together with sessions resume ${owner.id}, or take it with tabs select and force:true.`);
     }

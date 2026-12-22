@@ -26,7 +26,7 @@ export interface SessionRef {
   folder?: string;
 }
 
-/** A connected program, as the popup shows it. */
+/** A connected program, as the panel shows it. */
 export interface Agent {
   client: string;
   run?: string;

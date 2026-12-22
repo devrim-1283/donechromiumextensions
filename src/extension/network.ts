@@ -13,6 +13,8 @@ export interface NetEntry {
   method: string;
   type: string;
   started: number;
+  /** Wall clock, for telling how long it has been open. */
+  since: number;
   ended?: number;
   status?: number;
   statusText?: string;
@@ -49,7 +51,46 @@ const MAX = 1000;
 const KEEP_BODY = new Set(['XHR', 'Fetch']);
 const MAX_KEPT = 100;
 const MAX_KEPT_BODY = 200_000;
-const SECRET = /^(cookie|set-cookie|authorization|proxy-authorization|x-api-key|x-csrf-token|x-xsrf-token)$/i;
+const SECRET = /cookie|authorization|token|api-?key|secret|password|session/i;
+const PASSWORD = /passw|passphrase|passcode|secret|\bpin\b|\botp\b/i;
+const HIDDEN = '<hidden>';
+
+/**
+ * Masks password fields in JSON, form and multipart bodies. When a body still mentions one after that,
+ * for example inside a text or under a label, nothing of it is shown.
+ */
+export function hidePasswords(body: string): string {
+  if (!PASSWORD.test(decode(body))) return body;
+  const masked = mask(body);
+  const rest = decode(masked).replace(/"[^"]*"\s*:\s*"<hidden>"|[\w.[\]%+-]+=<hidden>|name="[^"]*"(?=\r?\n\r?\n<hidden>)/g, '');
+  return PASSWORD.test(rest) ? '<hidden, because it mentions a password>' : masked;
+}
+const FIELD = /^[\w.[\]%+-]+=[^\s<>{}]*$/;
+function mask(body: string): string {
+  try {
+    return JSON.stringify(JSON.parse(body, (key, value: unknown) => (PASSWORD.test(key) ? HIDDEN : value)), null, 1);
+  } catch {
+    // Not JSON.
+  }
+  const boundary = /^--(\S+)\r?\n/.exec(body)?.[1];
+  if (boundary) return body.split(`--${boundary}`).map(hidePart).join(`--${boundary}`);
+  // Anything that is not clearly a form stays as it is, and is then hidden as a whole.
+  const fields = body.split('&');
+  return fields.every((f) => FIELD.test(f)) ? fields.map(hideField).join('&') : body;
+}
+const hidePart = (part: string) => (PASSWORD.test(part.split(/\r?\n\r?\n/, 1)[0]!) ? part.replace(/(\r?\n\r?\n)[^]*$/, `$1${HIDDEN}\r\n`) : part);
+function hideField(field: string): string {
+  const name = field.split('=', 1)[0]!;
+  return PASSWORD.test(decode(name)) ? `${name}=${HIDDEN}` : field;
+}
+function decode(text: string): string {
+  try {
+    return decodeURIComponent(text.replaceAll('+', ' '));
+  } catch {
+    return text;
+  }
+}
+
 /** Requests that can stay open forever must not hold up "the page has settled". */
 const LONG_LIVED = new Set(['WebSocket', 'EventSource', 'Media', 'Ping', 'Preflight', 'Other']);
 
@@ -65,8 +106,8 @@ export class NetworkBuffer {
     return this.entries.filter((e) => !offLimits(e.site) && !offLimits(e.url));
   }
 
-  private add(e: Omit<NetEntry, 'n' | 'size' | 'cached' | 'frames' | 'responseHeaders'>): NetEntry {
-    const entry: NetEntry = { ...e, n: ++this.last, size: 0, cached: false, frames: [], responseHeaders: {} };
+  private add(e: Omit<NetEntry, 'n' | 'since' | 'size' | 'cached' | 'frames' | 'responseHeaders'>): NetEntry {
+    const entry: NetEntry = { ...e, n: ++this.last, since: Date.now(), size: 0, cached: false, frames: [], responseHeaders: {} };
     this.entries.push(entry);
     this.open.set(e.id, entry);
     if (this.entries.length > MAX) this.open.delete(this.entries.shift()!.id);
@@ -142,10 +183,11 @@ export class NetworkBuffer {
     if (e.frames.length > 100) e.frames.shift();
   }
 
-  /** Requests started after n that the page is still waiting for. */
-  busy(since: number): number {
+  /** Requests started after n that the page is still waiting for, without those open for longer than patience. */
+  busy(since: number, patience = Infinity): number {
     let count = 0;
-    for (const e of this.open.values()) if (e.n > since && !LONG_LIVED.has(e.type)) count++;
+    const oldest = Date.now() - patience;
+    for (const e of this.open.values()) if (e.n > since && e.since >= oldest && !LONG_LIVED.has(e.type)) count++;
     return count;
   }
 
@@ -155,6 +197,8 @@ export class NetworkBuffer {
 
   clear(): void {
     this.entries = [];
+    this.kept = [];
+    this.open.clear();
   }
 
   select(f: { query?: string; type?: string; method?: string; status?: string; since?: number; limit?: number }) {
@@ -197,7 +241,7 @@ export async function details(tab: Tab, e: NetEntry, query: string | undefined, 
     line(e),
     e.initiator ? `Started by ${e.initiator}` : '',
     `Request headers:\n${headerLines(e.requestHeaders)}`,
-    sent ? `Request body:\n${cut(pretty(sent), max)}` : '',
+    sent ? `Request body:\n${cut(pretty(hidePasswords(sent)), max)}` : '',
     `Response headers:\n${headerLines(e.responseHeaders)}`,
     e.frames.length ? `Messages:\n${cut(e.frames.join('\n'), max)}` : '',
     received ? `Response body:\n${cut(grep(pretty(received), query), max)}` : '',

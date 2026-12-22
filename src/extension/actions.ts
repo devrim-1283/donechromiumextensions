@@ -1,7 +1,7 @@
 import type { Target } from '../agent/index.ts';
 import { modifierBits, parseChord, type Chord } from './keys.ts';
 import { existsAnywhere, frameOffset, locate } from './page.ts';
-import { assertUrl, normalizeUrl } from './policy.ts';
+import { assertUrl, normalizeUrl, offLimits } from './policy.ts';
 import { settle, sleep, type Tab } from './tab.ts';
 
 export interface Step extends Target {
@@ -252,7 +252,8 @@ async function waitUntil(tab: Tab, s: Step, limit: number): Promise<boolean> {
 
 async function isThere(tab: Tab, s: Step): Promise<boolean> {
   if (!s.url) return existsAnywhere(tab, targetOf(s));
-  return Boolean((await chrome.tabs.get(tab.id)).url?.includes(s.url));
+  const { url } = await chrome.tabs.get(tab.id);
+  return !offLimits(url) && Boolean(url?.includes(s.url));
 }
 
 const extract: Action = async (tab, s, vars) => {
@@ -271,8 +272,10 @@ export async function go(tab: Tab, input: string): Promise<string> {
   const r = await tab.send<{ errorText?: string; loaderId?: string }>('Page.navigate', { url });
   if (r.errorText && r.errorText !== 'net::ERR_ABORTED') throw new Error(`Could not open ${url}: ${r.errorText}`);
   if (r.loaderId && !r.errorText) await waitForNavigation(tab, from.navigations);
-  await settle(tab, from, 6000);
-  return r.errorText ? `${url} started a download or was cancelled` : `opened ${url}`;
+  await settle(tab, from, 6000, 2000);
+  if (r.errorText) return `${url} started a download or was cancelled`;
+  const open = tab.network.busy(from.request);
+  return `opened ${url}${open ? `, ${open} request(s) still loading: wait for a text if something is missing` : ''}`;
 }
 
 export async function waitForNavigation(tab: Tab, before: number, ms = 30_000): Promise<void> {

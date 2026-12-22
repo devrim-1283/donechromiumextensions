@@ -5,7 +5,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { VERSION, type Reply } from '../shared/protocol.ts';
 import { audit, pruneAudit } from './audit.ts';
-import { Bridge } from './bridge.ts';
+import { Bridge, type Caller } from './bridge.ts';
 import { INSTRUCTIONS, TOOLS, type ToolSpec } from './tools.ts';
 import { upload } from './upload.ts';
 
@@ -26,8 +26,7 @@ export async function serve(): Promise<void> {
         annotations: { readOnlyHint: spec.readOnly ?? false, openWorldHint: true },
       },
       (params: Params, extra) => {
-        bridge.session.run = runOf(bridge.session.client, extra._meta);
-        return run(bridge, name, params);
+        return run(bridge.as(runOf(bridge.session.client, extra._meta)), name, params);
       },
     );
   }
@@ -60,11 +59,11 @@ function defaultName(): string {
   return process.env['CHROMIUM_MCP_SESSION'] ?? `${basename(process.cwd()) || 'Claude'} ${when}`;
 }
 
-async function run(bridge: Bridge, tool: string, params: Params): Promise<CallToolResult> {
+async function run(bridge: Caller, tool: string, params: Params): Promise<CallToolResult> {
   const started = performance.now();
   let result: CallToolResult;
   try {
-    result = toResult(await dispatch(bridge, tool, params), params['again'] === true);
+    result = toResult(await dispatch(bridge, tool, params), params['again'] === true, bridge.session.run);
   } catch (e) {
     result = { isError: true, content: [{ type: 'text', text: e instanceof Error ? e.message : String(e) }] };
   }
@@ -80,7 +79,7 @@ async function run(bridge: Bridge, tool: string, params: Params): Promise<CallTo
   return result;
 }
 
-function dispatch(bridge: Bridge, tool: string, params: Params): Promise<Reply> {
+function dispatch(bridge: Caller, tool: string, params: Params): Promise<Reply> {
   if (tool === 'browser') return browser(bridge, params);
   if (tool === 'upload') {
     const { paths, ...rest } = params;
@@ -97,25 +96,25 @@ export function timeoutFor(tool: string, params: Params): number {
   return steps.reduce((sum, s) => sum + 15_000 + (s.ms ?? 0), 30_000);
 }
 
-let lastImage = '';
+const lastImage = new Map<string, string>();
 
 /** Pictures stay in the conversation and are paid for on every turn, so the same one is not sent twice. */
-function toResult(reply: Reply, again: boolean): CallToolResult {
+function toResult(reply: Reply, again: boolean, run = ''): CallToolResult {
   if (!reply.image) return { content: [{ type: 'text', text: reply.text }] };
-  const same = reply.image.data === lastImage && !again;
-  lastImage = reply.image.data;
+  const same = reply.image.data === lastImage.get(run) && !again;
+  lastImage.set(run, reply.image.data);
   if (same) return { content: [{ type: 'text', text: `${reply.text}\n${SAME_IMAGE}` }] };
   return { content: [{ type: 'text', text: reply.text }, { type: 'image', ...reply.image }] };
 }
 
-async function browser(bridge: Bridge, params: Params): Promise<Reply> {
+async function browser(bridge: Caller, params: Params): Promise<Reply> {
   if (params['action'] === 'reload_extension') return bridge.call('reload_extension', {});
   if (params['action'] === 'select') {
     const b = await bridge.select(String(params['id'] ?? ''));
     return { text: `Using ${b.name} ${b.label}.` };
   }
   const list = await bridge.browsers();
-  if (list.length === 0) return { text: 'No browser is connected. Run "node ~/.chromium-mcp/app/cli.js doctor" to see why.' };
+  if (list.length === 0) return { text: 'No browser is connected. Run "npx @donedynamics/chromium-mcp doctor" to see why.' };
   const lines = list.map(({ info, selected }) => {
     const old = info.extensionVersion === VERSION ? '' : ` (extension ${info.extensionVersion}, server ${VERSION}: update needed)`;
     return `${selected ? '*' : '-'} ${info.id.slice(0, 8)} ${info.name} ${info.version} "${info.label}"${old}`;

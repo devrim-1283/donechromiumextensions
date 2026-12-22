@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -173,6 +172,14 @@ describe('extreme pages', () => {
     await rig.setSettings({ blockedHosts: ['localhost'] });
     try {
       expect(await c.call('tabs', { action: 'list' })).not.toMatch(/Bank|\/bank/);
+      // Searching must not confirm guesses about the hidden address either.
+      expect(await c.call('tabs', { action: 'list', query: '/bank' })).not.toContain('(blocked site)');
+      const theirs = await rig.context.newPage();
+      await theirs.goto(`${other}/bank`);
+      const ids = await (await rig.worker()).evaluate(async () => (await chrome.tabs.query({ active: true })).map((t) => t.id));
+      expect(await c.fails('navigate', { url: `${base}/mixed`, tab: ids.at(-1) })).toContain('is blocked');
+      expect(theirs.url()).toContain('/bank');
+      await theirs.close();
       expect(await c.fails('navigate', { url: `${other.replace('localhost', 'localhost.')}/bank` })).toContain('is blocked');
       expect(await c.fails('act', { steps: [{ action: 'press', key: 'Tab' }] })).toContain('is blocked');
       await c.call('navigate', { url: `${base}/mixed` });
@@ -307,7 +314,7 @@ describe('extreme conditions', () => {
     await open('/csp');
     const call = c.raw('evaluate', { expression: 'new Promise((r) => setTimeout(r, 5000))' });
     await new Promise((r) => setTimeout(r, 500));
-    execFileSync('pkill', ['-9', '-f', `${rig.home}/h/app/cli.js host`]);
+    rig.killHost();
     expect((await call).isError).toBe(true);
     await new Promise((r) => setTimeout(r, 3500));
     expect(await c.call('snapshot')).toContain('# Strict');

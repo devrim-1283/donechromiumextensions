@@ -15,9 +15,33 @@ export async function settings(): Promise<Settings> {
   return (await chrome.storage.local.get({ ...DEFAULTS })) as unknown as Settings;
 }
 
+let asked: { answer: Promise<Managed>; at: number } | undefined;
+const POLICY_MS = 500;
+
+const known = async () => (await chrome.storage.local.get('policy'))['policy'] as Managed | undefined;
+
+async function readPolicy(): Promise<Managed> {
+  try {
+    const policy = (await chrome.storage.managed.get(null)) as Managed;
+    if (JSON.stringify(policy) !== JSON.stringify(await known())) await chrome.storage.local.set({ policy });
+    return policy;
+  } catch {
+    // Browsers that were built without policy support throw.
+    return (await known()) ?? {};
+  } finally {
+    asked = undefined;
+  }
+}
+
+/**
+ * The rules of the organization. Right after its start a browser can need a minute to answer,
+ * so after a moment the rules it gave last time are used. Without any, it has to be waited for.
+ */
 async function managed(): Promise<Managed> {
-  // Throws in browsers that were built without policy support.
-  return (await chrome.storage.managed.get(null).catch(() => ({}))) as Managed;
+  asked ??= { answer: readPolicy(), at: Date.now() };
+  const { answer, at } = asked;
+  const last = new Promise((r) => setTimeout(r, Math.max(0, at + POLICY_MS - Date.now()))).then(known);
+  return (await Promise.race([answer, last])) ?? answer;
 }
 
 export function hostMatches(host: string, pattern: string): boolean {
@@ -46,8 +70,14 @@ export async function loadRules(): Promise<void> {
   check = (url) => verdict(url, blocked, org.allowedHosts);
 }
 
-/** Why a page or frame is off limits. Frames with srcdoc, blob or about addresses belong to the page that made them. */
-export const offLimits = (url: string | undefined): string | null => (url && /^https?:/.test(url) ? check(url) : null);
+/** Why a page or frame is off limits. Frames with srcdoc or about addresses belong to the page that made them. */
+export const offLimits = (url: string | undefined): string | null => {
+  const page = (url ?? '').replace(/^blob:/, '').replace(/^ws(s?):/, 'http$1:');
+  return /^https?:/.test(page) ? check(page) : null;
+};
+
+/** The same for a page to open, where only web addresses are allowed. */
+export const cannotOpen = (url: string | undefined): string | null => check(url ?? '');
 
 export async function assertUrl(url: string): Promise<void> {
   await loadRules();

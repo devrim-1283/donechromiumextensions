@@ -29,14 +29,14 @@ const agentPlugin = {
 
 await build({
   ...common,
-  entryPoints: { background: 'src/extension/background.ts', popup: 'src/extension/popup.ts' },
+  entryPoints: { background: 'src/extension/background.ts', panel: 'src/extension/panel.ts' },
   outdir: `${out}/extension`,
   format: 'esm',
   target: 'chrome125',
   plugins: [agentPlugin],
 });
-await build({ ...common, entryPoints: ['src/extension/popup.css'], outdir: `${out}/extension` });
-for (const f of ['manifest.json', 'managed-schema.json', 'popup.html', '_locales']) {
+await build({ ...common, entryPoints: ['src/extension/panel.css'], outdir: `${out}/extension` });
+for (const f of ['manifest.json', 'managed-schema.json', 'panel.html', '_locales']) {
   await cp(`src/extension/${f}`, `${out}/extension/${f}`, { recursive: true });
 }
 

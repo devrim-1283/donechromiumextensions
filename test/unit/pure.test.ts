@@ -6,11 +6,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { FrameReader, readLines, writeFrame } from '../../src/shared/framing.ts';
 import { redact } from '../../src/server/audit.ts';
 import { runOf, timeoutFor } from '../../src/server/serve.ts';
-import { checkUploadPath } from '../../src/server/upload.ts';
+import { batchScript } from '../../src/server/install.ts';
+import { checkUploadPath, isPrivate } from '../../src/server/upload.ts';
 import { idleLimit } from '../../src/extension/cleanup.ts';
 import { interpolate } from '../../src/extension/actions.ts';
 import { matcher } from '../../src/extension/console.ts';
 import { parseChord } from '../../src/extension/keys.ts';
+import { hidePasswords } from '../../src/extension/network.ts';
 import { diff, limitLines, splice } from '../../src/extension/page.ts';
 import { hostMatches, normalizeUrl, verdict } from '../../src/extension/policy.ts';
 import { docPrefix } from '../../src/extension/tab.ts';
@@ -26,6 +28,54 @@ describe('runOf', () => {
   });
   it('does not take the id of the Claude Code that started another program', () => {
     expect(runOf('codex-mcp-client', undefined, env)).toBeUndefined();
+  });
+});
+
+describe('isPrivate', () => {
+  it.runIf(process.platform !== 'win32')('refuses app data and allows documents', () => {
+    const at = (path: string) => isPrivate(`/Users/me/${path}`, '/Users/me');
+    expect(['Library/Cookies/Cookies.binarycookies', 'AppData/Roaming/x', '.ssh/id', 'library/Keychains/x'].map(at)).toEqual([true, true, true, true]);
+    const system = ['/etc/passwd', '/private/etc/passwd', '/proc/self/environ', '/System/Volumes/Data/Users/me/Library/Cookies/x'];
+    expect(system.map((p) => isPrivate(p, '/Users/me'))).toEqual([true, true, true, true]);
+    expect(['Documents/cv.pdf', 'Library/Mobile Documents/a.pdf', 'AppData/Local/Temp/a.png', 'Library.pdf'].map(at)).toEqual([false, false, false, false]);
+  });
+});
+
+describe('batchScript', () => {
+  it('quotes the path of node', () => {
+    expect(batchScript('C:\\Program Files\\100%\\node.exe')).toContain('\r\n"C:\\Program Files\\100%%\\node.exe" "%~dp0app\\cli.js" host\r\n');
+  });
+});
+
+describe('redact, for the audit log', () => {
+  it('hides typed keys and lists of values', () => {
+    const line = JSON.stringify(redact({ steps: [{ action: 'press', keys: 'Mod+hunter2' }, { action: 'fill', value: ['hunter2'] }] }));
+    expect(line).not.toContain('hunter2');
+  });
+});
+
+describe('hidePasswords', () => {
+  const part = (name: string, value: string) => `--b1\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+  it.each([
+    ['{"user":"ada","password":["hunter2"],"a":{"new_passwd":{"x":"hunter2"}}}'],
+    ['user=ada&pass%77ord=hunter2&x=1'],
+    [`${part('user', 'ada')}${part('password', 'hunter2')}--b1--`],
+    ['{"fields":[{"name":"password","value":"hunter2"}],"raw":"{\\"password\\":\\"hunter2\\"}"}'],
+    ['payload=%7B%22password%22%3A%22hunter2%22%7D'],
+    ['{"raw":"password=hunter2"}'],
+    ['data=password%3Dhunter2'],
+    ['data=my+password+is+hunter2'],
+    ['{"Name":"password","Values":["hunter2"]}'],
+    ['[["password","hunter2"]]'],
+    ['<login><user>ada</user><password>hunter2</password></login>'],
+    ['mutation{login(password:"hunter2"){token}}'],
+    ['user:ada;password:hunter2'],
+    ['<a b=c&password=hunter2'],
+    ['<login user="ada" password="hunter2"/>'],
+  ])('hides them in %s', (body) => expect(hidePasswords(body)).not.toContain('hunter2'));
+  it('leaves the rest readable', () => {
+    expect(hidePasswords('user=ada&password=x&n=1')).toBe('user=ada&password=<hidden>&n=1');
+    expect(hidePasswords('{"q":"shoes"}')).toBe('{"q":"shoes"}');
   });
 });
 
@@ -137,6 +187,7 @@ describe('input', () => {
   it('matches text and patterns', () => {
     expect(matcher('ERR')('an error')).toBe(true);
     expect(matcher('/^a.c$/i')('ABC')).toBe(true);
+    expect(matcher('/api/items')('http://x/api/items?q=1')).toBe(true);
   });
 });
 

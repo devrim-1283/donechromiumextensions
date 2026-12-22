@@ -1,7 +1,5 @@
-import { chmodSync, mkdirSync, unlinkSync } from 'node:fs';
 import { createServer, type Socket } from 'node:net';
-import { join } from 'node:path';
-import { RUN_DIR } from '../shared/paths.ts';
+import { listenAt, removeFile } from '../shared/channel.ts';
 import { FrameReader, readLines, writeFrame } from '../shared/framing.ts';
 import type { BrowserInfo, ClientMessage, FromExtension, HostMessage, ToExtension } from '../shared/protocol.ts';
 
@@ -15,7 +13,7 @@ const MAX_TO_EXTENSION = 1024 * 1024 - 1024;
 export function runHost(): void {
   const clients = new Map<number, Socket>();
   let nextClient = 1;
-  let socketPath = '';
+  let file = '';
   let browser: BrowserInfo | undefined;
 
   const toExtension = (msg: ToExtension) => writeFrame(process.stdout, msg);
@@ -34,7 +32,14 @@ export function runHost(): void {
     const client = nextClient++;
     clients.set(client, socket);
     if (browser) toClient(socket, { t: 'browser', browser });
-    readLines(socket, (line) => onClientLine(client, socket, line));
+    readLines(socket, (line) => {
+      try {
+        onClientLine(client, socket, line);
+      } catch {
+        // Not one of our servers.
+        socket.destroy();
+      }
+    });
     socket.on('error', () => socket.destroy());
     socket.on('close', () => {
       clients.delete(client);
@@ -42,16 +47,9 @@ export function runHost(): void {
     });
   });
 
-  const listen = (id: string) => {
-    mkdirSync(RUN_DIR, { recursive: true, mode: 0o700 });
-    chmodSync(RUN_DIR, 0o700);
-    socketPath = join(RUN_DIR, `${id.slice(0, 8)}-${process.pid}.sock`);
-    server.listen(socketPath, () => chmodSync(socketPath, 0o600));
-  };
-
   const onBrowser = (info: BrowserInfo) => {
     browser = info;
-    if (!socketPath) listen(info.id);
+    file ||= listenAt(server, `${info.id.slice(0, 8)}-${process.pid}`);
     for (const socket of clients.values()) toClient(socket, { t: 'browser', browser: info });
   };
 
@@ -63,11 +61,7 @@ export function runHost(): void {
   };
 
   const shutdown = () => {
-    try {
-      if (socketPath) unlinkSync(socketPath);
-    } catch {
-      // Already removed.
-    }
+    if (file) removeFile(file);
     process.exit(0);
   };
 

@@ -1,49 +1,22 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { chmod, cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP_DIR, HOME_DIR } from '../shared/paths.ts';
 import { EXTENSION_ID, HOST_NAME, VERSION } from '../shared/protocol.ts';
 import { Bridge } from './bridge.ts';
+import { targets } from './register.ts';
 
-const LAUNCHER = join(HOME_DIR, 'native-host');
+const WINDOWS = process.platform === 'win32';
+const LAUNCHER = join(HOME_DIR, WINDOWS ? 'native-host.bat' : 'native-host');
 const EXTENSION_DIR = join(HOME_DIR, 'extension');
-const REINSTALL = 'Run the install command again';
-
-/** Profile roots of the Chromium browsers we know, relative to the per-user config folder. */
-const BROWSERS: Record<string, { darwin: string; linux: string }> = {
-  'Google Chrome': { darwin: 'Google/Chrome', linux: 'google-chrome' },
-  'Google Chrome Beta': { darwin: 'Google/Chrome Beta', linux: 'google-chrome-beta' },
-  'Google Chrome Canary': { darwin: 'Google/Chrome Canary', linux: 'google-chrome-unstable' },
-  Chromium: { darwin: 'Chromium', linux: 'chromium' },
-  Helium: { darwin: 'net.imput.helium', linux: 'net.imput.helium' },
-  Brave: { darwin: 'BraveSoftware/Brave-Browser', linux: 'BraveSoftware/Brave-Browser' },
-  'Microsoft Edge': { darwin: 'Microsoft Edge', linux: 'microsoft-edge' },
-  Vivaldi: { darwin: 'Vivaldi', linux: 'vivaldi' },
-  Opera: { darwin: 'com.operasoftware.Opera', linux: 'opera' },
-  Arc: { darwin: 'Arc/User Data', linux: 'arc' },
-  Dia: { darwin: 'Dia/User Data', linux: 'dia' },
-};
-
-function platform(): 'darwin' | 'linux' {
-  if (process.platform === 'darwin' || process.platform === 'linux') return process.platform;
-  throw new Error('Only macOS and Linux are supported.');
-}
-
-function installedBrowsers(): { name: string; dir: string }[] {
-  const os = platform();
-  const base = os === 'darwin' ? join(homedir(), 'Library/Application Support') : join(homedir(), '.config');
-  return Object.entries(BROWSERS)
-    .map(([name, dirs]) => ({ name, dir: join(base, dirs[os]) }))
-    .filter((b) => existsSync(b.dir));
-}
+const REINSTALL = 'Run: npx @donedynamics/chromium-mcp install';
 
 /** Prefers the PATH entry over the versioned folder, so a Node upgrade does not break the host. */
 function stableNode(): string {
   const real = realpathSync(process.execPath);
-  const candidates = (process.env['PATH'] ?? '').split(delimiter).map((d) => join(d, 'node'));
-  const same = candidates.find((c) => existsSync(c) && realpathSync(c) === real);
+  const candidates = (process.env['PATH'] ?? '').split(delimiter).map((d) => join(d, WINDOWS ? 'node.exe' : 'node'));
+  const same = candidates.find((c) => isAbsolute(c) && existsSync(c) && realpathSync(c) === real);
   return same ?? process.execPath;
 }
 
@@ -57,10 +30,8 @@ export async function install(extraDirs: string[]): Promise<void> {
   await chmod(HOME_DIR, 0o700);
   if (dist !== realpathSync(APP_DIR)) await copyApp(dist);
 
-  const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
-  const env = `CHROMIUM_MCP_HOME=${quote(HOME_DIR)}`;
-  const script = `#!/bin/sh\n${env} exec ${quote(stableNode())} ${quote(join(APP_DIR, 'cli.js'))} host\n`;
-  await writeFile(LAUNCHER, script, { mode: 0o700 });
+  await writeFile(LAUNCHER, WINDOWS ? batchScript(stableNode()) : shellScript(stableNode()), { mode: 0o700 });
+  await chmod(LAUNCHER, 0o700);
 
   const manifest = JSON.stringify({
     name: HOST_NAME,
@@ -69,14 +40,12 @@ export async function install(extraDirs: string[]): Promise<void> {
     type: 'stdio',
     allowed_origins: [`chrome-extension://${EXTENSION_ID}/`],
   }, null, 2);
-  const targets = extraDirs.length ? extraDirs.map((dir) => ({ name: dir, dir })) : installedBrowsers();
-  for (const { name, dir } of targets) {
-    const folder = join(dir, 'NativeMessagingHosts');
-    await mkdir(folder, { recursive: true });
-    await writeFile(join(folder, `${HOST_NAME}.json`), manifest);
-    say(`Registered with ${name}`);
+  for (const target of targets(extraDirs)) {
+    await target.add(manifest);
+    say(`Registered with ${target.name}`);
   }
   const command = [stableNode(), join(APP_DIR, 'cli.js')];
+  const line = command.map((part) => (part.includes(' ') ? `"${part}"` : part)).join(' ');
   say(`
 Extension folder: ${EXTENSION_DIR}
 
@@ -88,13 +57,24 @@ Finish in the browser, once per profile:
 Then connect your agents. All of them share the same sessions.
 
 Claude Code:
-claude mcp add --scope user chromium -- ${command.join(' ')}
+claude mcp add --scope user chromium -- ${line}
 
 Codex:
-codex mcp add chromium -- ${command.join(' ')}
+codex mcp add chromium -- ${line}
 
 opencode, under mcp.servers in ~/.config/opencode/opencode.json:
 "chromium": ${JSON.stringify({ type: 'local', command })}`);
+}
+
+function shellScript(node: string): string {
+  const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
+  return `#!/bin/sh\nCHROMIUM_MCP_HOME=${quote(HOME_DIR)} exec ${quote(node)} ${quote(join(APP_DIR, 'cli.js'))} host\n`;
+}
+
+/** %~dp0 is the folder of the script, which avoids writing a home folder with special characters into it. */
+export function batchScript(node: string): string {
+  const lines = ['@echo off', 'chcp 65001 >nul', 'set "CHROMIUM_MCP_HOME=%~dp0."', `"${node.replaceAll('%', '%%')}" "%~dp0app\\cli.js" host`];
+  return lines.join('\r\n') + '\r\n';
 }
 
 async function copyApp(dist: string): Promise<void> {
@@ -105,9 +85,9 @@ async function copyApp(dist: string): Promise<void> {
 }
 
 export async function uninstall(): Promise<void> {
-  for (const { name, dir } of installedBrowsers()) {
-    await rm(join(dir, 'NativeMessagingHosts', `${HOST_NAME}.json`), { force: true });
-    say(`Unregistered from ${name}`);
+  for (const target of targets()) {
+    await target.remove();
+    say(`Unregistered from ${target.name}`);
   }
   await rm(HOME_DIR, { recursive: true, force: true });
   say('Removed. Delete the extension in chrome://extensions, and run: claude mcp remove chromium');
@@ -121,10 +101,7 @@ export async function doctor(): Promise<boolean> {
   };
   check(existsSync(LAUNCHER), 'Native host is installed', REINSTALL);
   check(existsSync(join(EXTENSION_DIR, 'manifest.json')), 'Extension files are in place', REINSTALL);
-  for (const { name, dir } of installedBrowsers()) {
-    const file = join(dir, 'NativeMessagingHosts', `${HOST_NAME}.json`);
-    check(existsSync(file), `${name} knows the native host`, REINSTALL);
-  }
+  for (const target of targets()) check(target.has(), `${target.name} knows the native host`, REINSTALL);
   const bridge = new Bridge({ id: 'doctor', name: 'doctor' });
   const found = await bridge.browsers();
   check(found.length > 0, `${found.length} browser profile(s) connected`, `Load ${EXTENSION_DIR} in chrome://extensions, then switch it on from its toolbar icon.`);

@@ -27,14 +27,15 @@ async function closeUnusedOf(s: Session): Promise<number> {
   let closed = 0;
   for (const t of s.tabs.filter((x) => x.own && x.tabId !== undefined && !keep.includes(x.tabId))) {
     const lastUse = connected ? (t.used ?? s.used) : s.used;
-    if (await isUnused(t.tabId!, lastUse, limit)) closed += await close(s, t, connected);
+    if ((await isUnused(t, lastUse, limit)) && !isBusy(s.id)) closed += await close(s, t, connected);
   }
   return closed;
 }
 
-async function isUnused(tabId: number, lastUse: number, limit: number): Promise<boolean> {
-  const tab = await chrome.tabs.get(tabId).catch(() => null);
-  if (!tab || tab.active) return false;
+/** Tab ids are used again after a restart, so the address must still be the one the agent left there. */
+async function isUnused(t: SavedTab, lastUse: number, limit: number): Promise<boolean> {
+  const tab = await chrome.tabs.get(t.tabId!).catch(() => null);
+  if (!tab || tab.active || (tab.url !== t.url && tab.url !== 'about:blank')) return false;
   return Date.now() - Math.max(lastUse, tab.lastAccessed ?? 0) >= limit;
 }
 
