@@ -129,12 +129,13 @@ export function exceptionText(d: ExceptionDetails): string {
   return d.exception ? brief(d.exception) : d.text;
 }
 
-/** Plain text, or /pattern/flags. */
+/** Plain text, /pattern/ or /pattern/i. */
 export function matcher(query?: string): (s: string) => boolean {
   if (!query) return () => true;
-  const re = /^\/(.+)\/([a-z]*)$/.exec(query);
+  // Only the i flag, so that a path such as /api/items is still text.
+  const re = /^\/(.+)\/(i?)$/.exec(query);
   if (re) {
-    const compiled = new RegExp(re[1]!, re[2]!.replace('g', ''));
+    const compiled = new RegExp(re[1]!, re[2]);
     return (s) => compiled.test(s);
   }
   const q = query.toLowerCase();

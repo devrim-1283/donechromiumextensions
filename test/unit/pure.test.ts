@@ -62,6 +62,11 @@ describe('hidePasswords', () => {
     [`${part('user', 'ada')}${part('password', 'hunter2')}--b1--`],
     ['{"fields":[{"name":"password","value":"hunter2"}],"raw":"{\\"password\\":\\"hunter2\\"}"}'],
     ['payload=%7B%22password%22%3A%22hunter2%22%7D'],
+    ['{"raw":"password=hunter2"}'],
+    ['data=password%3Dhunter2'],
+    ['data=my+password+is+hunter2'],
+    ['{"Name":"password","Values":["hunter2"]}'],
+    ['[["password","hunter2"]]'],
     ['<login user="ada" password="hunter2"/>'],
   ])('hides them in %s', (body) => expect(hidePasswords(body)).not.toContain('hunter2'));
   it('leaves the rest readable', () => {
@@ -178,6 +183,7 @@ describe('input', () => {
   it('matches text and patterns', () => {
     expect(matcher('ERR')('an error')).toBe(true);
     expect(matcher('/^a.c$/i')('ABC')).toBe(true);
+    expect(matcher('/api/items')('http://x/api/items?q=1')).toBe(true);
   });
 });
 

@@ -15,9 +15,27 @@ export async function settings(): Promise<Settings> {
   return (await chrome.storage.local.get({ ...DEFAULTS })) as unknown as Settings;
 }
 
-async function managed(): Promise<Managed> {
+let asked: { answer: Promise<Managed>; at: number } | undefined;
+const POLICY_MS = 500;
+
+async function readPolicy(): Promise<Managed> {
   // Throws in browsers that were built without policy support.
-  return (await chrome.storage.managed.get(null).catch(() => ({}))) as Managed;
+  const policy = (await chrome.storage.managed.get(null).catch(() => ({}))) as Managed;
+  const { policy: known } = await chrome.storage.local.get('policy');
+  if (JSON.stringify(policy) !== JSON.stringify(known)) await chrome.storage.local.set({ policy });
+  asked = undefined;
+  return policy;
+}
+
+/**
+ * The rules of the organization. Right after its start a browser can need a minute to answer,
+ * so after a moment the rules it gave last time are used.
+ */
+async function managed(): Promise<Managed> {
+  asked ??= { answer: readPolicy(), at: Date.now() };
+  const left = Math.max(0, asked.at + POLICY_MS - Date.now());
+  const last = new Promise((r) => setTimeout(r, left)).then(async () => (await chrome.storage.local.get({ policy: {} }))['policy'] as Managed);
+  return Promise.race([asked.answer, last]);
 }
 
 export function hostMatches(host: string, pattern: string): boolean {

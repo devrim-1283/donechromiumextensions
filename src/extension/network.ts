@@ -55,41 +55,34 @@ const SECRET = /cookie|authorization|token|api-?key|secret|password|session/i;
 const PASSWORD = /passw|passphrase|passcode|secret|\bpin\b|\botp\b/i;
 const HIDDEN = '<hidden>';
 
-/** Password fields in JSON, form and multipart bodies. */
+/**
+ * Masks password fields in JSON, form and multipart bodies. When a body still mentions one after that,
+ * for example inside a text or under a label, nothing of it is shown.
+ */
 export function hidePasswords(body: string): string {
   if (!PASSWORD.test(decode(body))) return body;
+  const masked = mask(body);
+  const rest = decode(masked).replace(/"[^"]*"\s*:\s*"<hidden>"|[^=&\s]+=<hidden>|name="[^"]*"(?=\r?\n\r?\n<hidden>)/g, '');
+  return PASSWORD.test(rest) ? '<hidden, because it mentions a password>' : masked;
+}
+function mask(body: string): string {
   try {
-    return JSON.stringify(JSON.parse(body, hideKey), null, 1);
+    return JSON.stringify(JSON.parse(body, (key, value: unknown) => (PASSWORD.test(key) ? HIDDEN : value)), null, 1);
   } catch {
     // Not JSON.
   }
-  const parts = /^--(\S+)\r?\n/.exec(body);
-  if (parts) return body.split(`--${parts[1]}`).map(hidePart).join(`--${parts[1]}`);
-  if (/^[^=&\s]+=/.test(body)) return body.split('&').map(hideField).join('&');
-  return '<hidden, because it has a password field>';
+  const boundary = /^--(\S+)\r?\n/.exec(body)?.[1];
+  if (boundary) return body.split(`--${boundary}`).map(hidePart).join(`--${boundary}`);
+  return body.split('&').map(hideField).join('&');
 }
 const hidePart = (part: string) => (PASSWORD.test(part.split(/\r?\n\r?\n/, 1)[0]!) ? part.replace(/(\r?\n\r?\n)[^]*$/, `$1${HIDDEN}\r\n`) : part);
 function hideField(field: string): string {
   const name = field.split('=', 1)[0]!;
-  if (PASSWORD.test(decode(name))) return `${name}=${HIDDEN}`;
-  const value = decode(field.slice(name.length + 1));
-  const safe = NESTED.test(value) ? hidePasswords(value) : value;
-  return safe === value ? field : `${name}=${safe}`;
-}
-
-/** A body inside a body: JSON or a form sent as text. */
-const NESTED = /^\s*[[{]|^[^=&\s]+=[^&]*&/;
-/** Also covers lists of fields, such as {"name": "password", "value": "…"}. */
-function hideKey(key: string, value: unknown): unknown {
-  if (PASSWORD.test(key)) return HIDDEN;
-  if (typeof value === 'string') return NESTED.test(value) ? hidePasswords(value) : value;
-  if (!value || typeof value !== 'object' || !('value' in value)) return value;
-  const field = value as { name?: unknown; key?: unknown; id?: unknown };
-  return [field.name, field.key, field.id].some((n) => typeof n === 'string' && PASSWORD.test(n)) ? { ...value, value: HIDDEN } : value;
+  return PASSWORD.test(decode(name)) ? `${name}=${HIDDEN}` : field;
 }
 function decode(text: string): string {
   try {
-    return decodeURIComponent(text);
+    return decodeURIComponent(text.replaceAll('+', ' '));
   } catch {
     return text;
   }

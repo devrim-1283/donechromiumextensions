@@ -180,7 +180,7 @@ describe('seeing', () => {
     expect(await c.fails('evaluate', { expression: 'await fetch("/api/items")' })).toContain('Failed to fetch');
     await c.call('resize', { preset: 'reset' });
     expect(await c.call('evaluate', { expression: '/Android/.test(navigator.userAgent)' })).toBe('false');
-    expect(await c.call('resize', { window: true, width: 1000, height: 800 })).toContain('window is 1000x800');
+    expect(await c.call('resize', { window: true, width: 900, height: 600 })).toContain('window is 900x600');
   });
 });
 
