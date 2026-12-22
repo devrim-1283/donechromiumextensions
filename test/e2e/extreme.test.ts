@@ -257,7 +257,9 @@ describe('extreme pages', () => {
   });
   it('lists 600 requests, a 20 MB body, redirects, binary data, a stream and a dropped connection', async () => {
     await open('/net');
-    await c.act({ action: 'wait', ms: 1500 });
+    // The last of them. A slow machine needs a while for 600 requests.
+    for (const query of ['/big', '/binary', '/broken']) await expect.poll(() => c.call('network', { query }), { timeout: 15_000 }).toMatch(/#\d+ (?!pending)/);
+    await expect.poll(() => c.call('snapshot'), { timeout: 15_000 }).toContain('streamed');
     const id = async (query: string) => Number(/#(\d+)/.exec(await c.call('network', { query }))![1]);
     expect(await c.call('network', { query: '/n/', limit: 500 })).toMatch(/500 of \d+/);
     expect((await c.call('network', { action: 'get', id: await id('/big') })).length).toBeLessThan(15_000);
