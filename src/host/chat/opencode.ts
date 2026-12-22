@@ -13,10 +13,10 @@ const ask = (action: string, resource: string): Rule => ({ action, resource, eff
 const MARK = ask('chromium-mcp', '*');
 const isMark = (r: Rule) => r.action === MARK.action;
 
-/** Actions can have wildcards: * for any text and ? for one character. */
+/** Matches as opencode does: * is any text, ? one character, and " *" at the end can also be missing. */
 function covers(pattern: string, action: string): boolean {
-  const source = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*').replaceAll('?', '.');
-  return new RegExp(`^${source}$`, 'i').test(action);
+  const source = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*').replaceAll('?', '.').replace(/ \.\*$/, '( .*)?');
+  return new RegExp(`^${source}$`, 'is').test(action);
 }
 
 /**
